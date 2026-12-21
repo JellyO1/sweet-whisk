@@ -30,7 +30,6 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   sqflite_common_ffi: ^2.4.0+3
   flutter_launcher_icons: ^0.14.4
-  flutter_native_splash: ^2.4.7
 
 flutter:
   uses-material-design: true
@@ -69,14 +68,3 @@ flutter_launcher_icons:
   adaptive_icon_foreground: assets/brand/icon_foreground.png
   remove_alpha_ios: true
   min_sdk_android: 23
-
-flutter_native_splash:
-  color: "#FEF0D6"
-  image: assets/brand/logo.png
-  android_12:
-    color: "#FEF0D6"
-    image: assets/brand/icon_foreground.png
-    icon_background_color: "#FEF0D6"
-  android: true
-  ios: true
-  web: false
