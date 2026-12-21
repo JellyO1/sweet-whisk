@@ -161,7 +161,8 @@ const Map<String, String> stringsEn = {
   'orders.no_results_title': 'No matching orders',
   'orders.no_results_body': 'Try another search or filter.',
   'orders.create_first': 'Create your first order',
-  'orders.card_delivered_of': '{delivered} of {ordered} delivered',
+  'orders.still_to_deliver': 'Still to deliver: {items}',
+  'orders.all_delivered': 'All items delivered',
 
   // Order form / details
   'order.new_title': 'New order',
@@ -217,6 +218,7 @@ const Map<String, String> stringsEn = {
   'order.reserved_snack': 'Reservation updated.',
   'order.no_stock_for_reserve': 'Nothing available to reserve right now.',
   'order.deliver': 'Record delivery',
+  'order.deliver_action': 'Deliver',
   'order.deliver_title': 'Record delivery',
   'order.deliver_field': 'Quantity delivered now',
   'order.deliver_helper':

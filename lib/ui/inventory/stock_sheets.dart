@@ -1,0 +1,413 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/app_colors.dart';
+import '../../core/money.dart';
+import '../../core/ui_format.dart';
+import '../../data/models.dart';
+import '../../l10n/app_localizations.dart';
+import '../../state/app_state.dart';
+import '../helpers.dart';
+
+Future<bool?> showAddStockSheet(BuildContext context, StockItem item) {
+  return showAppSheet<bool>(
+    context,
+    builder: (_) => _AddStockSheet(item: item),
+  );
+}
+
+Future<bool?> showCorrectStockSheet(BuildContext context, StockItem item) {
+  return showAppSheet<bool>(
+    context,
+    builder: (_) => _CorrectStockSheet(item: item),
+  );
+}
+
+class _SheetActions extends StatelessWidget {
+  const _SheetActions({
+    required this.confirmLabel,
+    required this.onConfirm,
+    required this.busy,
+  });
+
+  final String confirmLabel;
+  final VoidCallback? onConfirm;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton(
+            onPressed: busy ? null : () => Navigator.of(context).pop(false),
+            child: Text(l10n.tr('common.cancel')),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          flex: 2,
+          child: FilledButton(
+            onPressed: busy ? null : onConfirm,
+            child: busy
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: AppColors.ivory,
+                    ),
+                  )
+                : Text(confirmLabel),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddStockSheet extends StatefulWidget {
+  const _AddStockSheet({required this.item});
+  final StockItem item;
+
+  @override
+  State<_AddStockSheet> createState() => _AddStockSheetState();
+}
+
+class _AddStockSheetState extends State<_AddStockSheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _qty = TextEditingController();
+  final _cost = TextEditingController();
+  final _note = TextEditingController();
+  late DateTime _date;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _date = context.read<AppState>().today;
+  }
+
+  @override
+  void dispose() {
+    _qty.dispose();
+    _cost.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showAppDatePicker(
+      context,
+      initialDate: _date,
+      firstDate: DateTime(2020, 1, 1),
+      lastDate: DateTime(2100, 12, 31),
+      helpText: context.l10n.tr('common.date'),
+    );
+    if (picked != null && mounted) {
+      setState(() => _date = picked);
+    }
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final qty = parseQuantityToMilli(
+      _qty.text,
+      allowsFraction: widget.item.allowsFraction,
+    );
+    final cost = parseMoneyToCents(_cost.text);
+    if (qty == null || qty <= 0 || cost == null) return;
+    final state = context.read<AppState>();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await state.run(
+        () => state.repository.addStock(
+          widget.item.id,
+          quantityMilli: qty,
+          totalCostCents: cost,
+          addedOn: _date,
+          note: _note.text,
+        ),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = localizedError(l10n, error);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final locale = context.intlLocale;
+    final item = widget.item;
+    return AppSheet(
+      title: l10n.tr('stock.add_title'),
+      subtitle: '${item.name} · ${item.unitLabel}',
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              controller: _qty,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                labelText: l10n.tr('stock.quantity'),
+                hintText: item.allowsFraction ? '0.5' : '1',
+                suffixText: item.unitLabel,
+                prefixIcon: const Icon(Icons.add_box_outlined),
+              ),
+              validator: (value) {
+                final qty = parseQuantityToMilli(
+                  value ?? '',
+                  allowsFraction: item.allowsFraction,
+                );
+                if (qty == null) {
+                  return l10n.tr(
+                    !item.allowsFraction && hasFractionalPart(value ?? '')
+                        ? 'validation.whole_quantity'
+                        : 'validation.invalid_quantity',
+                  );
+                }
+                if (qty <= 0) return l10n.tr('validation.quantity_positive');
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _cost,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                labelText: l10n.tr('stock.total_cost'),
+                hintText: '0.00',
+                prefixText: '€ ',
+                helperText: l10n.tr('stock.total_cost_helper'),
+                helperMaxLines: 3,
+                prefixIcon: const Icon(Icons.payments_outlined),
+              ),
+              validator: (value) {
+                if (parseMoneyToCents(value ?? '') == null) {
+                  return l10n.tr('validation.invalid_price');
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+            Text(l10n.tr('common.date'), style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _pickDate,
+              icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              label: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(formatMediumDate(_date, locale)),
+              ),
+              style: OutlinedButton.styleFrom(
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                side: const BorderSide(color: AppColors.lineStrong),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _note,
+              textCapitalization: TextCapitalization.sentences,
+              maxLength: 300,
+              decoration: InputDecoration(
+                labelText: l10n.tr('stock.note'),
+                hintText: l10n.tr('stock.note_hint'),
+                counterText: '',
+                prefixIcon: const Icon(Icons.notes_rounded),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 4),
+              InlineError(_error!),
+            ],
+            const SizedBox(height: 12),
+            _SheetActions(
+              confirmLabel: l10n.tr('stock.add'),
+              onConfirm: _save,
+              busy: _busy,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CorrectStockSheet extends StatefulWidget {
+  const _CorrectStockSheet({required this.item});
+  final StockItem item;
+
+  @override
+  State<_CorrectStockSheet> createState() => _CorrectStockSheetState();
+}
+
+class _CorrectStockSheetState extends State<_CorrectStockSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _qty;
+  final _reason = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _qty = TextEditingController(
+      text: quantityToInput(
+        widget.item.stockQtyMilli,
+        allowsFraction: widget.item.allowsFraction,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _qty.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final qty = parseQuantityToMilli(
+      _qty.text,
+      allowsFraction: widget.item.allowsFraction,
+    );
+    if (qty == null) return;
+    final state = context.read<AppState>();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await state.run(
+        () => state.repository.correctStock(
+          widget.item.id,
+          newQuantityMilli: qty,
+          reason: _reason.text,
+        ),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = localizedError(l10n, error);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final item = widget.item;
+    final locale = context.intlLocale;
+    return AppSheet(
+      title: l10n.tr('stock.correct_title'),
+      subtitle: '${item.name} · ${item.unitLabel}',
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.tr('stock.correct_helper'),
+              style: theme.textTheme.bodySmall!.copyWith(fontSize: 13.5),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _qty,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                labelText: l10n.tr('stock.correct_field'),
+                suffixText: item.unitLabel,
+                prefixIcon: const Icon(Icons.fact_check_outlined),
+                helperText: item.allocatedMilli > 0
+                    ? l10n.tr('stock.correct_reserved_hint', {
+                        'qty': formatQuantity(
+                          item.allocatedMilli,
+                          locale,
+                          allowsFraction: item.allowsFraction,
+                        ),
+                        'unit': item.unitLabel,
+                      })
+                    : null,
+              ),
+              validator: (value) {
+                final qty = parseQuantityToMilli(
+                  value ?? '',
+                  allowsFraction: item.allowsFraction,
+                );
+                if (qty == null) {
+                  return l10n.tr(
+                    !item.allowsFraction && hasFractionalPart(value ?? '')
+                        ? 'validation.whole_quantity'
+                        : 'validation.invalid_quantity',
+                  );
+                }
+                if (qty < item.allocatedMilli) {
+                  return l10n.tr('validation.correct_min', {
+                    'min': formatQuantity(
+                      item.allocatedMilli,
+                      locale,
+                      allowsFraction: item.allowsFraction,
+                    ),
+                    'unit': item.unitLabel,
+                  });
+                }
+                if (qty == item.stockQtyMilli) {
+                  return l10n.tr('error.no_change');
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _reason,
+              textCapitalization: TextCapitalization.sentences,
+              maxLength: 300,
+              decoration: InputDecoration(
+                labelText: l10n.tr('stock.correct_reason'),
+                hintText: l10n.tr('stock.correct_reason_hint'),
+                counterText: '',
+                prefixIcon: const Icon(Icons.notes_rounded),
+              ),
+            ),
+            if (_error != null) InlineError(_error!),
+            const SizedBox(height: 8),
+            _SheetActions(
+              confirmLabel: l10n.tr('stock.correct'),
+              onConfirm: _save,
+              busy: _busy,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

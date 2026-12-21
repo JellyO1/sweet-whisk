@@ -461,6 +461,7 @@ class MonthlyItemReport {
   const MonthlyItemReport({
     required this.itemId,
     required this.itemName,
+    required this.category,
     required this.unitLabel,
     required this.salesCents,
     required this.costCents,
@@ -468,6 +469,7 @@ class MonthlyItemReport {
 
   final int itemId;
   final String itemName;
+  final ItemCategory category;
   final String unitLabel;
   final int salesCents;
   final int costCents;

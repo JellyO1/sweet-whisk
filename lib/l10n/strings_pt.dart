@@ -163,7 +163,8 @@ const Map<String, String> stringsPt = {
   'orders.no_results_title': 'Sem encomendas correspondentes',
   'orders.no_results_body': 'Experimente outra pesquisa ou filtro.',
   'orders.create_first': 'Criar a primeira encomenda',
-  'orders.card_delivered_of': '{delivered} de {ordered} entregues',
+  'orders.still_to_deliver': 'Por entregar: {items}',
+  'orders.all_delivered': 'Todos os artigos entregues',
 
   // Order form / details
   'order.new_title': 'Nova encomenda',
@@ -222,6 +223,7 @@ const Map<String, String> stringsPt = {
   'order.no_stock_for_reserve':
       'Não há nada disponível para reservar neste momento.',
   'order.deliver': 'Registar entrega',
+  'order.deliver_action': 'Entregar',
   'order.deliver_title': 'Registar entrega',
   'order.deliver_field': 'Quantidade entregue agora',
   'order.deliver_helper':

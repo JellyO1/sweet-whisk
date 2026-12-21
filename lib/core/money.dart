@@ -119,6 +119,13 @@ int? parseQuantityToMilli(String input, {required bool allowsFraction}) {
   return milli;
 }
 
+/// True when the input parses as a quantity but has a non-zero fractional
+/// part, for showing a "whole units only" validation message.
+bool hasFractionalPart(String input) {
+  final milli = parseQuantityToMilli(input, allowsFraction: true);
+  return milli != null && milli % kMilli != 0;
+}
+
 String quantityToInput(int milli, {required bool allowsFraction}) {
   if (!allowsFraction) return (milli ~/ kMilli).toString();
   return formatQuantityPlain(milli);

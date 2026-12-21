@@ -1009,12 +1009,12 @@ class ShopRepository {
     final totalsRow = totals.first;
     final itemRows = await db.rawQuery(
       'SELECT ol.item_id AS item_id, i.name AS item_name, '
-      'i.unit_label AS unit_label, SUM(f.sale_cents) AS sales, '
-      'SUM(f.cost_cents) AS cost '
+      'i.category AS item_category, i.unit_label AS unit_label, '
+      'SUM(f.sale_cents) AS sales, SUM(f.cost_cents) AS cost '
       'FROM fulfillments f JOIN order_lines ol ON ol.id = f.order_line_id '
       'JOIN items i ON i.id = ol.item_id '
       'WHERE f.fulfilled_on >= ? AND f.fulfilled_on < ? '
-      'GROUP BY ol.item_id, i.name, i.unit_label '
+      'GROUP BY ol.item_id, i.name, i.category, i.unit_label '
       'ORDER BY sales DESC, i.name COLLATE NOCASE ASC',
       [from, to],
     );
@@ -1027,6 +1027,7 @@ class ShopRepository {
             (row) => MonthlyItemReport(
               itemId: row['item_id'] as int,
               itemName: row['item_name'] as String,
+              category: ItemCategory.fromCode(row['item_category'] as String),
               unitLabel: row['unit_label'] as String,
               salesCents: row['sales'] as int,
               costCents: row['cost'] as int,
