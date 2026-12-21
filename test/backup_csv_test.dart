@@ -308,6 +308,50 @@ void main() {
       expect(csv, contains('Seasonal cookie box,Cookies,box,0,0,0,0.00,0.00,9.00,Yes'));
     });
 
+    test('fractional history stays restorable after switching to whole units', () async {
+      final env = await _newEnv();
+      final repo = env.repo;
+      final itemId = await repo.createItem(
+        const StockItemDraft(
+          name: 'Custard',
+          category: ItemCategory.other,
+          unitLabel: 'tub',
+          allowsFraction: true,
+        ),
+      );
+      await repo.addStock(
+        itemId,
+        quantityMilli: 500,
+        totalCostCents: 300,
+        addedOn: DateTime(2026, 12, 10),
+      );
+      await repo.addStock(
+        itemId,
+        quantityMilli: 500,
+        totalCostCents: 300,
+        addedOn: DateTime(2026, 12, 11),
+      );
+      // Net stock is one whole unit, so decimals can be disabled; history still
+      // contains two half-unit additions.
+      await repo.updateItem(
+        itemId,
+        const StockItemDraft(
+          name: 'Custard',
+          category: ItemCategory.other,
+          unitLabel: 'tub',
+          allowsFraction: false,
+        ),
+      );
+      final raw = await repo.exportBackupJson();
+      final target = await _newEnv();
+      await target.repo.restoreBackup(raw);
+      final restored = await target.repo.getItem(itemId);
+      expect(restored.allowsFraction, isFalse);
+      expect(restored.stockQtyMilli, 1000);
+      expect(restored.stockValueCents, 600);
+      expect((await target.repo.listItemMovements(itemId)).length, 2);
+    });
+
     test('invalid tampered backups are rejected', () async {
       final env = await _newEnv();
       await _seed(env);

@@ -33,6 +33,7 @@ class BackupCodec {
   }
 
   static BackupBundle _decode(String raw) {
+    if (raw.startsWith('\uFEFF')) raw = raw.substring(1);
     final root = jsonDecode(raw);
     if (root is! Map<String, dynamic>) _bad();
     if (root['format'] != formatName ||
@@ -201,7 +202,9 @@ class BackupCodec {
       if (line.orderId != orderId) _bad();
       if (order.status == OrderStatus.cancelled) _bad();
       final item = items[line.itemId]!;
-      if (!item.allowsFraction && qty % kMilli != 0) _bad();
+      // qty is validated against the line's current whole/fractional state
+      // through the line itself; historical deliveries stay valid even if the
+      // item was later switched to whole units.
       line.fulfilledFromEvents += qty;
       order.fulfilledQtyTotalFromEvents += qty;
       order.fulfillmentCount += 1;
@@ -233,7 +236,8 @@ class BackupCodec {
       _isoDate(row['added_on']);
       _optText(row, 'note');
       _parseTimestamp(row['created_at']);
-      if (!item.allowsFraction && qty % kMilli != 0) _bad();
+      // Historical additions may be fractional even if the item now only
+      // allows whole units, as long as current stock and order lines are whole.
       item.additionsQtyMilli += qty;
       item.additionsValueCents += cost;
     }
@@ -249,7 +253,6 @@ class BackupCodec {
       _optText(row, 'reason');
       _parseTimestamp(row['created_at']);
       if (qtyDelta == 0) _bad();
-      if (!item.allowsFraction && qtyDelta % kMilli != 0) _bad();
       item.adjustmentsQtyMilli += qtyDelta;
       item.adjustmentsValueCents += valueDelta;
     }

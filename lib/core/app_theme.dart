@@ -7,7 +7,9 @@ abstract final class AppTheme {
   static const String bodyFont = 'DMSans';
   static const String displayFont = 'Fraunces';
 
-  static ThemeData get light {
+  static final ThemeData light = _buildLight();
+
+  static ThemeData _buildLight() {
     final baseScheme = ColorScheme.fromSeed(
       seedColor: AppColors.cocoa,
       brightness: Brightness.light,
