@@ -447,24 +447,56 @@ class ShopRepository {
           )) ??
           0;
       if (fulfilledCount == 0) {
-        // No delivery has been recorded, so lines can be replaced freely.
-        // This also releases any reservations held by the old lines.
+        // No delivery has been recorded, so lines can be edited. Existing
+        // reservations are kept for items that stay on the order, capped at
+        // the new ordered quantity. Removed items release their reservations.
         final lines = await _cleanAndValidateLines(txn, draft.lines);
-        await txn.delete(
+        final existingRows = await txn.query(
           'order_lines',
           where: 'order_id = ?',
           whereArgs: [orderId],
         );
+        final existingByItem = <int, Map<String, Object?>>{
+          for (final row in existingRows) row['item_id'] as int: row,
+        };
+        final keptIds = <int>{};
         for (var i = 0; i < lines.length; i++) {
-          await txn.insert('order_lines', {
-            'order_id': orderId,
-            'item_id': lines[i].itemId,
-            'position': i,
-            'qty_ordered_milli': lines[i].quantityMilli,
-            'qty_allocated_milli': 0,
-            'qty_fulfilled_milli': 0,
-            'unit_price_cents': lines[i].unitPriceCents,
-          });
+          final line = lines[i];
+          final existing = existingByItem[line.itemId];
+          if (existing != null) {
+            final existingId = existing['id'] as int;
+            final oldAllocated = existing['qty_allocated_milli'] as int;
+            final carriedAllocation =
+                oldAllocated < line.quantityMilli ? oldAllocated : line.quantityMilli;
+            await txn.update(
+              'order_lines',
+              {
+                'position': i,
+                'qty_ordered_milli': line.quantityMilli,
+                'qty_allocated_milli': carriedAllocation,
+                'unit_price_cents': line.unitPriceCents,
+              },
+              where: 'id = ?',
+              whereArgs: [existingId],
+            );
+            keptIds.add(existingId);
+          } else {
+            await txn.insert('order_lines', {
+              'order_id': orderId,
+              'item_id': line.itemId,
+              'position': i,
+              'qty_ordered_milli': line.quantityMilli,
+              'qty_allocated_milli': 0,
+              'qty_fulfilled_milli': 0,
+              'unit_price_cents': line.unitPriceCents,
+            });
+          }
+        }
+        for (final row in existingRows) {
+          final id = row['id'] as int;
+          if (!keptIds.contains(id)) {
+            await txn.delete('order_lines', where: 'id = ?', whereArgs: [id]);
+          }
         }
       }
     });

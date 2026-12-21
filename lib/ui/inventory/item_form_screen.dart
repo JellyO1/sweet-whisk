@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/app_colors.dart';
 import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../l10n/app_localizations.dart';
@@ -215,11 +214,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                     labelText: l10n.tr('item.default_price'),
                     hintText: '0.00',
                     helperText: l10n.tr('item.default_price_helper'),
-                    prefixText: '€ ',
-                    prefixStyle: const TextStyle(
-                      color: AppColors.cocoa,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    prefixIcon: const Icon(Icons.euro_rounded),
                   ),
                   validator: (value) {
                     final text = value?.trim() ?? '';

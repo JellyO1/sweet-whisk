@@ -449,6 +449,77 @@ void main() {
       );
     });
 
+    test('editing order lines keeps reservations for retained items', () async {
+      final env = await createEnv();
+      final repo = env.repo;
+      final itemA = await addItem(env, name: 'Cookies');
+      final itemB = await addItem(env, name: 'Brownies', category: ItemCategory.other);
+      await addStock(env, itemA, 5000, 5000);
+      await addStock(env, itemB, 5000, 5000);
+      final orderId = await createOrder(
+        env,
+        lines: const [
+          OrderLineDraft(itemId: 1, quantityMilli: 4000, unitPriceCents: 1200),
+        ],
+      );
+      final originalLine = (await repo.getOrderDetail(orderId)).lines.single;
+      await repo.setLineAllocation(originalLine.id, 3000);
+
+      // Detail-only edit: same line, reservation untouched.
+      await repo.updateOrder(
+        orderId,
+        OrderDraft(
+          dueDate: DateTime(2026, 12, 30),
+          customerName: 'Updated customer',
+          lines: const [
+            OrderLineDraft(itemId: 1, quantityMilli: 4000, unitPriceCents: 1500),
+          ],
+        ),
+      );
+      var detail = await repo.getOrderDetail(orderId);
+      expect(detail.lines, hasLength(1));
+      expect(detail.lines.single.id, originalLine.id);
+      expect(detail.lines.single.qtyAllocatedMilli, 3000);
+      expect(detail.lines.single.unitPriceCents, 1500);
+      expect((await repo.getItem(itemA)).allocatedMilli, 3000);
+
+      // Reducing quantity caps the kept reservation; adding a line starts at 0.
+      await repo.updateOrder(
+        orderId,
+        OrderDraft(
+          dueDate: DateTime(2026, 12, 30),
+          customerName: 'Updated customer',
+          lines: const [
+            OrderLineDraft(itemId: 1, quantityMilli: 2000, unitPriceCents: 1500),
+            OrderLineDraft(itemId: 2, quantityMilli: 1000, unitPriceCents: 800),
+          ],
+        ),
+      );
+      detail = await repo.getOrderDetail(orderId);
+      expect(detail.lines, hasLength(2));
+      expect(detail.lines[0].id, originalLine.id);
+      expect(detail.lines[0].qtyAllocatedMilli, 2000);
+      expect(detail.lines[1].qtyAllocatedMilli, 0);
+      expect((await repo.getItem(itemA)).allocatedMilli, 2000);
+      expect((await repo.getItem(itemB)).allocatedMilli, 0);
+
+      // Removing a line releases its reservation.
+      await repo.updateOrder(
+        orderId,
+        OrderDraft(
+          dueDate: DateTime(2026, 12, 30),
+          lines: const [
+            OrderLineDraft(itemId: 2, quantityMilli: 1000, unitPriceCents: 800),
+          ],
+        ),
+      );
+      detail = await repo.getOrderDetail(orderId);
+      expect(detail.lines, hasLength(1));
+      expect(detail.lines.single.itemId, itemB);
+      expect((await repo.getItem(itemA)).allocatedMilli, 0);
+      expect((await repo.getItem(itemA)).availableMilli, 5000);
+    });
+
     test('editing lines is blocked by database rule once delivered', () async {
       final env = await createEnv();
       final repo = env.repo;

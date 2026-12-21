@@ -862,7 +862,9 @@ class _EditableLineCard extends StatelessWidget {
                     onChanged: (_) => onChanged(),
                     decoration: InputDecoration(
                       labelText: l10n.tr('order.unit_price'),
-                      prefixText: '€ ',
+                      prefixIcon: const Icon(Icons.euro_rounded, size: 19),
+                      prefixIconConstraints:
+                          const BoxConstraints(minWidth: 34, minHeight: 36),
                       isDense: true,
                     ),
                     validator: priceValidator,

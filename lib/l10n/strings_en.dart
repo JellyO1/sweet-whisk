@@ -169,6 +169,7 @@ const Map<String, String> stringsEn = {
   'order.edit_title': 'Edit order',
   'order.number': 'Order',
   'order.due_date': 'Due date',
+  'order.unit_price': 'Unit price',
   'order.customer_section': 'Customer',
   'order.customer_name': 'Customer name',
   'order.customer_name_hint': 'e.g. Maria Silva',

@@ -121,6 +121,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           appBar: brandAppBar(context, l10n.tr('nav.orders')),
           floatingActionButton: data != null && data.hasActiveItems
               ? FloatingActionButton.extended(
+                  heroTag: null,
                   onPressed: _createOrder,
                   icon: const Icon(Icons.add_rounded),
                   label: Text(l10n.tr('orders.new')),

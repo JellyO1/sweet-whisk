@@ -60,6 +60,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     _ensure(state);
     final locale = context.intlLocale;
     final monthLabel = formatMonthYear(_month, locale);
+    final monthTitle = capitalizeFirst(monthLabel);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -110,7 +111,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         ),
                         Expanded(
                           child: Text(
-                            monthLabel,
+                            monthTitle,
                             textAlign: TextAlign.center,
                             style: theme.textTheme.titleLarge!.copyWith(
                               fontSize: 22,

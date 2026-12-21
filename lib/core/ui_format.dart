@@ -21,6 +21,12 @@ String formatLongDate(DateTime value, String locale) =>
 String formatMonthYear(DateTime value, String locale) =>
     DateFormat.yMMMM(locale).format(value);
 
+/// Month names in Portuguese are lower-case; headings look better capitalised.
+String capitalizeFirst(String value) {
+  if (value.isEmpty) return value;
+  return value[0].toUpperCase() + value.substring(1);
+}
+
 String formatDateTime(DateTime value, String locale) =>
     DateFormat.yMMMd(locale).add_Hm().format(value.toLocal());
 

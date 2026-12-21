@@ -66,160 +66,171 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final l10n = context.l10n;
     final state = context.watch<AppState>();
     _ensure(state);
+    return FutureBuilder<List<StockItem>>(
+      future: _future,
+      builder: (context, snapshot) {
+        final items = snapshot.data;
+        return Scaffold(
+          appBar: brandAppBar(context, l10n.tr('nav.inventory')),
+          floatingActionButton: items != null && items.isNotEmpty
+              ? FloatingActionButton.extended(
+                  heroTag: null,
+                  onPressed: _createItem,
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(l10n.tr('inventory.add_item')),
+                )
+              : null,
+          body: _buildBody(context, snapshot),
+        );
+      },
+    );
+  }
 
-    return Scaffold(
-      appBar: brandAppBar(context, l10n.tr('nav.inventory')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _createItem,
-        icon: const Icon(Icons.add_rounded),
-        label: Text(l10n.tr('inventory.add_item')),
-      ),
-      body: FutureBuilder<List<StockItem>>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      localizedError(l10n, snapshot.error!),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 14),
-                    OutlinedButton(
-                      onPressed: _retry,
-                      child: Text(l10n.tr('common.retry')),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final all = snapshot.data!;
-          final active = all.where((i) => !i.isArchived).toList();
-          final archived = all.where((i) => i.isArchived).toList();
-          final locale = context.intlLocale;
-
-          if (all.isEmpty) {
-            return SingleChildScrollView(
-              child: EmptyState(
-                title: l10n.tr('inventory.empty_title'),
-                message: l10n.tr('inventory.empty_body'),
-                actionLabel: l10n.tr('inventory.add_first'),
-                onAction: _createItem,
-              ),
-            );
-          }
-
-          final totalValue =
-              active.fold<int>(0, (sum, item) => sum + item.stockValueCents);
-          final filtered = active
-              .where((item) => _filter == null || item.category == _filter)
-              .toList();
-
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 110),
+  Widget _buildBody(
+    BuildContext context,
+    AsyncSnapshot<List<StockItem>> snapshot,
+  ) {
+    final l10n = context.l10n;
+    if (snapshot.hasError) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              PageWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              Text(
+                localizedError(l10n, snapshot.error!),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton(
+                onPressed: _retry,
+                child: Text(l10n.tr('common.retry')),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (!snapshot.hasData) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final all = snapshot.data!;
+    final active = all.where((i) => !i.isArchived).toList();
+    final archived = all.where((i) => i.isArchived).toList();
+    final locale = context.intlLocale;
+
+    if (all.isEmpty) {
+      return SingleChildScrollView(
+        child: EmptyState(
+          title: l10n.tr('inventory.empty_title'),
+          message: l10n.tr('inventory.empty_body'),
+          actionLabel: l10n.tr('inventory.add_first'),
+          onAction: _createItem,
+        ),
+      );
+    }
+
+    final totalValue =
+        active.fold<int>(0, (sum, item) => sum + item.stockValueCents);
+    final filtered = active
+        .where((item) => _filter == null || item.category == _filter)
+        .toList();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 110),
+      children: [
+        PageWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.tr('inventory.stock_overview', {
+                  'items': l10n.trn('count.items', active.length),
+                  'value': formatMoney(totalValue, locale),
+                }),
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                      fontSize: 13,
+                    ),
+              ),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                child: Row(
                   children: [
-                    Text(
-                      l10n.tr('inventory.stock_overview', {
-                        'items': l10n.trn('count.items', active.length),
-                        'value': formatMoney(totalValue, locale),
-                      }),
-                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                            fontSize: 13,
-                          ),
+                    AppFilterChip(
+                      label: l10n.tr('common.all'),
+                      selected: _filter == null,
+                      onTap: () => setState(() => _filter = null),
                     ),
-                    const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      clipBehavior: Clip.none,
-                      child: Row(
-                        children: [
-                          AppFilterChip(
-                            label: l10n.tr('common.all'),
-                            selected: _filter == null,
-                            onTap: () => setState(() => _filter = null),
-                          ),
-                          for (final category in ItemCategory.values) ...[
-                            const SizedBox(width: 8),
-                            AppFilterChip(
-                              label: categoryLabel(l10n, category),
-                              icon: categoryIcon(category),
-                              selected: _filter == category,
-                              onTap: () => setState(() => _filter = category),
-                            ),
-                          ],
-                        ],
+                    for (final category in ItemCategory.values) ...[
+                      const SizedBox(width: 8),
+                      AppFilterChip(
+                        label: categoryLabel(l10n, category),
+                        icon: categoryIcon(category),
+                        selected: _filter == category,
+                        onTap: () => setState(() => _filter = category),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    if (filtered.isEmpty)
-                      AppCard(
-                        padding: const EdgeInsets.all(18),
-                        child: Text(
-                          l10n.tr('inventory.no_results'),
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      )
-                    else
-                      for (var i = 0; i < filtered.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 10),
-                        _ItemCard(
-                          item: filtered[i],
-                          onTap: () => _openItem(filtered[i]),
-                        ),
-                      ],
-                    if (archived.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: () => setState(
-                            () => _showArchived = !_showArchived,
-                          ),
-                          icon: Icon(
-                            _showArchived
-                                ? Icons.unarchive_outlined
-                                : Icons.archive_outlined,
-                            size: 18,
-                          ),
-                          label: Text(
-                            _showArchived
-                                ? l10n.tr('inventory.hide_archived')
-                                : l10n.tr('inventory.show_archived', {
-                                    'count': archived.length,
-                                  }),
-                          ),
-                        ),
-                      ),
-                      if (_showArchived) ...[
-                        const SizedBox(height: 4),
-                        for (var i = 0; i < archived.length; i++) ...[
-                          if (i > 0) const SizedBox(height: 10),
-                          _ItemCard(
-                            item: archived[i],
-                            onTap: () => _openItem(archived[i]),
-                          ),
-                        ],
-                      ],
                     ],
                   ],
                 ),
               ),
+              const SizedBox(height: 14),
+              if (filtered.isEmpty)
+                AppCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Text(
+                    l10n.tr('inventory.no_results'),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                )
+              else
+                for (var i = 0; i < filtered.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  _ItemCard(
+                    item: filtered[i],
+                    onTap: () => _openItem(filtered[i]),
+                  ),
+                ],
+              if (archived.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => setState(
+                      () => _showArchived = !_showArchived,
+                    ),
+                    icon: Icon(
+                      _showArchived
+                          ? Icons.unarchive_outlined
+                          : Icons.archive_outlined,
+                      size: 18,
+                    ),
+                    label: Text(
+                      _showArchived
+                          ? l10n.tr('inventory.hide_archived')
+                          : l10n.tr('inventory.show_archived', {
+                              'count': archived.length,
+                            }),
+                    ),
+                  ),
+                ),
+                if (_showArchived) ...[
+                  const SizedBox(height: 4),
+                  for (var i = 0; i < archived.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 10),
+                    _ItemCard(
+                      item: archived[i],
+                      onTap: () => _openItem(archived[i]),
+                    ),
+                  ],
+                ],
+              ],
             ],
-          );
-        },
-      ),
+          ),
+        ),
+      ],
     );
   }
 }

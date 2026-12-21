@@ -283,11 +283,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       value: formatLongDate(order.dueDate, locale),
                       valueColor: overdue ? AppColors.terracotta : null,
                     ),
-                    if (order.displayCustomer != null) ...[
+                    if ((order.customerName ?? '').trim().isNotEmpty) ...[
                       const SizedBox(height: 12),
                       _HeaderInfoRow(
                         icon: Icons.person_outline_rounded,
-                        value: order.displayCustomer!,
+                        value: order.customerName!.trim(),
                       ),
                     ],
                     if ((order.contactName ?? '').isNotEmpty ||
@@ -850,13 +850,19 @@ class _LineStat extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            label,
-            maxLines: 1,
-            style: theme.textTheme.bodySmall!.copyWith(fontSize: 11.5),
+        Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: SizedBox(
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: theme.textTheme.bodySmall!.copyWith(fontSize: 11.5),
+              ),
+            ),
           ),
         ),
       ],

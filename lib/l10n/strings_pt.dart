@@ -171,6 +171,7 @@ const Map<String, String> stringsPt = {
   'order.edit_title': 'Editar encomenda',
   'order.number': 'Encomenda',
   'order.due_date': 'Data de entrega',
+  'order.unit_price': 'Preço unitário',
   'order.customer_section': 'Cliente',
   'order.customer_name': 'Nome do cliente',
   'order.customer_name_hint': 'p. ex. Maria Silva',

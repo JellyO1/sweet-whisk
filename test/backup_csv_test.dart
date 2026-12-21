@@ -253,6 +253,61 @@ void main() {
       expect(await env.repo.getSetting('language'), 'pt_PT');
     });
 
+    test('archived items with closed order history survive a round trip', () async {
+      final env = await _newEnv();
+      final repo = env.repo;
+      final itemId = await repo.createItem(
+        const StockItemDraft(
+          name: 'Seasonal cookie box',
+          category: ItemCategory.cookie,
+          unitLabel: 'box',
+          allowsFraction: false,
+          defaultPriceCents: 900,
+        ),
+      );
+      await repo.addStock(
+        itemId,
+        quantityMilli: 1000,
+        totalCostCents: 500,
+        addedOn: DateTime(2026, 12, 10),
+      );
+      final orderId = await repo.createOrder(
+        OrderDraft(
+          dueDate: DateTime(2026, 12, 12),
+          lines: [
+            OrderLineDraft(
+              itemId: itemId,
+              quantityMilli: 1000,
+              unitPriceCents: 900,
+            ),
+          ],
+        ),
+      );
+      final detail = await repo.getOrderDetail(orderId);
+      await repo.deliverLine(
+        detail.lines.single.id,
+        quantityMilli: 1000,
+        fulfilledOn: DateTime(2026, 12, 12),
+      );
+      await repo.closeOrder(orderId);
+      await repo.setItemArchived(itemId, true);
+
+      final raw = await repo.exportBackupJson();
+      final target = await _newEnv();
+      await target.repo.restoreBackup(raw);
+      final restored = await target.repo.getItem(itemId);
+      expect(restored.isArchived, isTrue);
+      expect(restored.stockQtyMilli, 0);
+      final summaries = await target.repo.listOrderSummaries();
+      expect(summaries.single.order.status, OrderStatus.closed);
+      expect(summaries.single.lines.single.deliveredSaleCents, 900);
+      final csv = CsvExporter.inventoryCsv(
+        await target.repo.listItems(includeArchived: true),
+        const AppLocalizations('en').tr,
+      );
+      expect(csv, contains('Seasonal cookie box,Cookies,box,0,0,0,0.00,0.00,9.00,Yes'));
+    });
+
     test('invalid tampered backups are rejected', () async {
       final env = await _newEnv();
       await _seed(env);

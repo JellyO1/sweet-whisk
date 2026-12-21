@@ -147,6 +147,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final selectedOrders = byDay[toIsoDate(selected)] ?? const <OrderSummary>[];
     final isCurrentMonth = isSameMonth(_month, today);
     final monthLabel = formatMonthYear(_month, locale);
+    final monthTitle = capitalizeFirst(monthLabel);
 
     final firstDay = DateTime(_month.year, _month.month, 1);
     final totalDays = daysInMonth(_month.year, _month.month);
@@ -171,7 +172,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ),
                   Expanded(
                     child: Text(
-                      monthLabel,
+                      monthTitle,
                       textAlign: TextAlign.center,
                       style: theme.textTheme.titleLarge!.copyWith(
                         fontSize: 22,

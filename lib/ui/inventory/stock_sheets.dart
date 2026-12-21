@@ -196,10 +196,9 @@ class _AddStockSheetState extends State<_AddStockSheet> {
               decoration: InputDecoration(
                 labelText: l10n.tr('stock.total_cost'),
                 hintText: '0.00',
-                prefixText: '€ ',
                 helperText: l10n.tr('stock.total_cost_helper'),
                 helperMaxLines: 3,
-                prefixIcon: const Icon(Icons.payments_outlined),
+                prefixIcon: const Icon(Icons.euro_rounded),
               ),
               validator: (value) {
                 if (parseMoneyToCents(value ?? '') == null) {
