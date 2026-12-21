@@ -95,7 +95,8 @@ const Map<String, String> stringsEn = {
   'item.category': 'Category',
   'item.unit_label': 'Unit',
   'item.unit_hint': 'e.g. dozen, cake, litre',
-  'item.unit_helper': 'Shown next to quantities, for example “2 dozen”.',
+  'item.unit_helper':
+      'Shown next to quantities, for example “12 pieces” or “0.5 litre”.',
   'item.allows_fraction': 'Allow decimal quantities',
   'item.allows_fraction_helper':
       'For things measured by weight or volume, such as 0.5 litre.',

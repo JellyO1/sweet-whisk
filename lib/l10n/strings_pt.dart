@@ -95,7 +95,8 @@ const Map<String, String> stringsPt = {
   'item.category': 'Categoria',
   'item.unit_label': 'Unidade',
   'item.unit_hint': 'p. ex. dúzia, bolo, litro',
-  'item.unit_helper': 'Aparece junto às quantidades, por exemplo «2 dúzia».',
+  'item.unit_helper':
+      'Aparece junto às quantidades, por exemplo «12 unidades» ou «0,5 litro».',
   'item.allows_fraction': 'Permitir quantidades decimais',
   'item.allows_fraction_helper':
       'Para artigos medidos por peso ou volume, como 0,5 litro.',

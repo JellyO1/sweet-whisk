@@ -13,6 +13,8 @@ It runs on **Android and iPhone**, works completely offline, and supports **Engl
 
 More screenshots — calendar, item detail, totals, settings, onboarding and Portuguese screens — are in [`docs/screenshots`](docs/screenshots).
 
+A dedicated set showing **cookies sold individually** (unit = cookie/unidade, with English and Portuguese versions and a zipped copy) is in [`docs/screenshots/single-cookies`](docs/screenshots/single-cookies).
+
 ---
 
 ## What it does
