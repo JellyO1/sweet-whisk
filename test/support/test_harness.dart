@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:sweet_whisk/app.dart';
+import 'package:sweet_whisk/core/app_exception.dart';
 import 'package:sweet_whisk/data/app_database.dart';
 import 'package:sweet_whisk/data/shop_repository.dart';
 import 'package:sweet_whisk/services/device_services.dart';
 import 'package:sweet_whisk/state/app_state.dart';
+import 'package:sweet_whisk/updates/update_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'demo_seed.dart';
@@ -39,6 +43,17 @@ class FakeDeviceServices implements DeviceServices {
   bool openPhoneResult = true;
   bool throwOnShare = false;
   String version = '1.0.0';
+  String buildNumber = '1';
+
+  // In-app updater fakes.
+  @override
+  bool supportsInAppUpdates = true;
+  bool canInstall = true;
+  bool throwOnCanInstall = false;
+  bool throwOnOpenPermissionSettings = false;
+  bool throwOnInstall = false;
+  int installPermissionSettingsCalls = 0;
+  final List<String> installedApks = [];
 
   int pickContactCalls = 0;
   int pickFileCalls = 0;
@@ -82,6 +97,33 @@ class FakeDeviceServices implements DeviceServices {
   Future<String> appVersion() async => version;
 
   @override
+  Future<String> appBuildNumber() async => buildNumber;
+
+  @override
+  Future<bool> canInstallPackages() async {
+    if (throwOnCanInstall) {
+      throw const AppException('update_install_failed');
+    }
+    return canInstall;
+  }
+
+  @override
+  Future<void> openInstallPermissionSettings() async {
+    installPermissionSettingsCalls++;
+    if (throwOnOpenPermissionSettings) {
+      throw const AppException('update_install_failed');
+    }
+  }
+
+  @override
+  Future<void> installApk(String path) async {
+    installedApks.add(path);
+    if (throwOnInstall) {
+      throw const AppException('update_install_failed');
+    }
+  }
+
+  @override
   Future<bool> openExternalUrl(String url) async {
     openedUrls.add(url);
     return openUrlResult;
@@ -91,6 +133,53 @@ class FakeDeviceServices implements DeviceServices {
   Future<bool> openPhone(String phone) async {
     calledPhones.add(phone);
     return openPhoneResult;
+  }
+}
+
+class FakeUpdateService implements UpdateService {
+  AppUpdate? latest;
+  Object? checkError;
+  Object? downloadError;
+  String? downloadPath;
+  List<(int, int?)> downloadSteps = const [
+    (500000, 1000000),
+    (1000000, 1000000),
+  ];
+  Completer<void>? checkGate;
+  Completer<void>? downloadGate;
+  int checkCalls = 0;
+  int downloadCalls = 0;
+  String? lastCheckedVersion;
+  final List<AppUpdate> downloadedUpdates = [];
+  bool disposed = false;
+
+  @override
+  Future<AppUpdate?> checkForUpdate({required String currentVersion}) async {
+    checkCalls++;
+    lastCheckedVersion = currentVersion;
+    if (checkGate != null) await checkGate!.future;
+    if (checkError != null) throw checkError!;
+    return latest;
+  }
+
+  @override
+  Future<String> downloadUpdate(
+    AppUpdate update, {
+    required UpdateProgressCallback onProgress,
+  }) async {
+    downloadCalls++;
+    downloadedUpdates.add(update);
+    if (downloadGate != null) await downloadGate!.future;
+    if (downloadError != null) throw downloadError!;
+    for (final step in downloadSteps) {
+      onProgress(step.$1, step.$2);
+    }
+    return downloadPath ?? '/tmp/sweet-whisk-${update.versionName}.apk';
+  }
+
+  @override
+  void dispose() {
+    disposed = true;
   }
 }
 
@@ -138,6 +227,8 @@ Future<TestHarness> createHarness({
   String language = 'en',
   bool seed = false,
   FakeDeviceServices? device,
+  UpdateService? updates,
+  Map<String, String> settings = const {},
 }) async {
   final db = await AppDatabase.open(
     path: inMemoryDatabasePath,
@@ -150,7 +241,10 @@ Future<TestHarness> createHarness({
   if (language != 'system') {
     await repo.setSetting('language', language);
   }
-  final state = AppState(repository: repo, device: fake);
+  for (final entry in settings.entries) {
+    await repo.setSetting(entry.key, entry.value);
+  }
+  final state = AppState(repository: repo, device: fake, updates: updates);
   await state.init();
   final harness = TestHarness(
     clock: clock,

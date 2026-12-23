@@ -35,8 +35,9 @@ Future<void> _back(WidgetTester tester) async {
 void main() {
   setUpAll(setUpTestEnvironment);
 
-  testWidgets('onboarding creates the first item and switches language',
-      (tester) async {
+  testWidgets('onboarding creates the first item and switches language', (
+    tester,
+  ) async {
     final h = await createHarness();
     await pumpApp(tester, h);
 
@@ -56,7 +57,10 @@ void main() {
       'Chocolate chip cookies',
     );
     await tester.enterText(_textFieldWithLabel('Unit'), 'dozen');
-    await tester.enterText(_textFieldWithLabel('Default price (optional)'), '12,50');
+    await tester.enterText(
+      _textFieldWithLabel('Default price (optional)'),
+      '12,50',
+    );
     await tester.tap(find.text('Cake'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'New item'));
@@ -72,24 +76,26 @@ void main() {
     expect(items.single.allowsFraction, isFalse);
 
     await _tapTab(tester, 'Settings');
-    await tester.tap(find.text('Português (Portugal)'));
-    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Português (Portugal)'));
     expect(h.state.languageSetting, 'pt_PT');
     expect(await h.repo.getSetting('language'), 'pt_PT');
     expect(find.text('Definições'), findsWidgets);
     expect(find.text('Idioma'), findsOneWidget);
     final nav = find.byType(NavigationBar);
-    expect(find.descendant(of: nav, matching: find.text('Encomendas')), findsOneWidget);
+    expect(
+      find.descendant(of: nav, matching: find.text('Encomendas')),
+      findsOneWidget,
+    );
 
-    await tester.tap(find.text('English'));
-    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('English'));
     expect(h.state.languageSetting, 'en');
     expect(find.text('Settings'), findsWidgets);
     expect(find.text('Language'), findsOneWidget);
   });
 
-  testWidgets('item stock can be added and corrected from the item screen',
-      (tester) async {
+  testWidgets('item stock can be added and corrected from the item screen', (
+    tester,
+  ) async {
     final h = await createHarness();
     final itemId = await h.repo.createItem(
       const StockItemDraft(
@@ -179,8 +185,9 @@ void main() {
     expect(find.text('Stock added'), findsWidgets);
   });
 
-  testWidgets('inventory overview splits items to cook, add or deliver',
-      (tester) async {
+  testWidgets('inventory overview splits items to cook, add or deliver', (
+    tester,
+  ) async {
     final h = await createHarness();
     final cookieId = await h.repo.createItem(
       const StockItemDraft(
@@ -330,149 +337,158 @@ void main() {
     expect(find.text('Fudge brownies'), findsOneWidget);
   });
 
-  testWidgets('creating, reserving, delivering and closing an order updates reports',
-      (tester) async {
-    final h = await createHarness();
-    final itemId = await h.repo.createItem(
-      const StockItemDraft(
-        name: 'Chocolate chip cookies',
-        category: ItemCategory.cookie,
-        unitLabel: 'dozen',
-        allowsFraction: false,
-        defaultPriceCents: 1200,
-      ),
-    );
-    await h.repo.addStock(
-      itemId,
-      quantityMilli: 10000,
-      totalCostCents: 8000, // €8 per dozen
-      addedOn: DateTime(2026, 12, 18),
-    );
-    h.device.nextContact = const PickedContact(
-      id: 'contact-1',
-      name: 'Maria Silva',
-      phone: '+351 912 345 678',
-    );
-    h.state.bump();
-    await pumpApp(tester, h);
+  testWidgets(
+    'creating, reserving, delivering and closing an order updates reports',
+    (tester) async {
+      final h = await createHarness();
+      final itemId = await h.repo.createItem(
+        const StockItemDraft(
+          name: 'Chocolate chip cookies',
+          category: ItemCategory.cookie,
+          unitLabel: 'dozen',
+          allowsFraction: false,
+          defaultPriceCents: 1200,
+        ),
+      );
+      await h.repo.addStock(
+        itemId,
+        quantityMilli: 10000,
+        totalCostCents: 8000, // €8 per dozen
+        addedOn: DateTime(2026, 12, 18),
+      );
+      h.device.nextContact = const PickedContact(
+        id: 'contact-1',
+        name: 'Maria Silva',
+        phone: '+351 912 345 678',
+      );
+      h.state.bump();
+      await pumpApp(tester, h);
 
-    expect(find.text('No orders yet'), findsOneWidget);
-    await tester.tap(find.text('Create your first order'));
-    await tester.pumpAndSettle();
-    expect(find.text('New order'), findsOneWidget);
+      expect(find.text('No orders yet'), findsOneWidget);
+      await tester.tap(find.text('Create your first order'));
+      await tester.pumpAndSettle();
+      expect(find.text('New order'), findsOneWidget);
 
-    await tester.tap(find.text('Add item'));
-    await tester.pumpAndSettle();
-    await tester.tap(_inSheet(find.text('Chocolate chip cookies')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Add item'));
+      await tester.pumpAndSettle();
+      await tester.tap(_inSheet(find.text('Chocolate chip cookies')));
+      await tester.pumpAndSettle();
 
-    await tester.enterText(_textFieldWithLabel('Quantity'), '2');
-    await tester.pumpAndSettle();
-    expect(find.text('€24.00'), findsOneWidget);
+      await tester.enterText(_textFieldWithLabel('Quantity'), '2');
+      await tester.pumpAndSettle();
+      expect(find.text('€24.00'), findsOneWidget);
 
-    // Link a phone contact; the customer name is prefilled when empty.
-    await tester.tap(find.text('Link phone contact'));
-    await tester.pumpAndSettle();
-    expect(h.device.pickContactCalls, 1);
-    expect(find.text('Maria Silva'), findsWidgets);
-    expect(find.text('+351 912 345 678'), findsOneWidget);
+      // Link a phone contact; the customer name is prefilled when empty.
+      await tester.tap(find.text('Link phone contact'));
+      await tester.pumpAndSettle();
+      expect(h.device.pickContactCalls, 1);
+      expect(find.text('Maria Silva'), findsWidgets);
+      expect(find.text('+351 912 345 678'), findsOneWidget);
 
-    await tester.enterText(_textFieldWithLabel('Instagram'), '@maria.bakes');
-    await tester.pumpAndSettle();
+      await tester.enterText(_textFieldWithLabel('Instagram'), '@maria.bakes');
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Create order'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Create order'));
+      await tester.pumpAndSettle();
 
-    // Order detail screen
-    expect(find.text('#0001'), findsOneWidget);
-    expect(find.text('Maria Silva'), findsWidgets);
-    expect(find.text('+351 912 345 678'), findsOneWidget);
-    expect(find.text('@maria.bakes'), findsOneWidget);
-    expect(find.text('Reserve'), findsOneWidget);
-    expect(find.text('Deliver'), findsOneWidget);
+      // Order detail screen
+      expect(find.text('#0001'), findsOneWidget);
+      expect(find.text('Maria Silva'), findsWidgets);
+      expect(find.text('+351 912 345 678'), findsOneWidget);
+      expect(find.text('@maria.bakes'), findsOneWidget);
+      expect(find.text('Reserve'), findsOneWidget);
+      expect(find.text('Deliver'), findsOneWidget);
 
-    // External links are passed to the device layer.
-    await tester.tap(find.text('@maria.bakes'));
-    await tester.pumpAndSettle();
-    expect(h.device.openedUrls, ['https://www.instagram.com/maria.bakes/']);
-    await tester.tap(find.text('+351 912 345 678'));
-    await tester.pumpAndSettle();
-    expect(h.device.calledPhones, ['+351 912 345 678']);
+      // External links are passed to the device layer.
+      await tester.tap(find.text('@maria.bakes'));
+      await tester.pumpAndSettle();
+      expect(h.device.openedUrls, ['https://www.instagram.com/maria.bakes/']);
+      await tester.tap(find.text('+351 912 345 678'));
+      await tester.pumpAndSettle();
+      expect(h.device.calledPhones, ['+351 912 345 678']);
 
-    var detail = await h.repo.getOrderDetail(1);
-    expect(detail.order.contactName, 'Maria Silva');
-    expect(detail.order.contactPhone, '+351 912 345 678');
-    expect(detail.order.instagramHandle, 'maria.bakes');
-    expect(detail.lines.single.qtyOrderedMilli, 2000);
-    expect(detail.lines.single.unitPriceCents, 1200);
+      var detail = await h.repo.getOrderDetail(1);
+      expect(detail.order.contactName, 'Maria Silva');
+      expect(detail.order.contactPhone, '+351 912 345 678');
+      expect(detail.order.instagramHandle, 'maria.bakes');
+      expect(detail.lines.single.qtyOrderedMilli, 2000);
+      expect(detail.lines.single.unitPriceCents, 1200);
 
-    // Reserve maximum and save.
-    await tester.tap(find.text('Reserve'));
-    await tester.pumpAndSettle();
-    await tester.tap(_inSheet(find.text('Reserve maximum')));
-    await tester.pumpAndSettle();
-    await tester.tap(_inSheet(find.text('Save reservation')));
-    await tester.pumpAndSettle();
-    expect(find.text('Reservation updated.'), findsOneWidget);
-    detail = await h.repo.getOrderDetail(1);
-    expect(detail.lines.single.qtyAllocatedMilli, 2000);
-    expect(detail.order.status, OrderStatus.open);
+      // Reserve maximum and save.
+      await tester.tap(find.text('Reserve'));
+      await tester.pumpAndSettle();
+      await tester.tap(_inSheet(find.text('Reserve maximum')));
+      await tester.pumpAndSettle();
+      await tester.tap(_inSheet(find.text('Save reservation')));
+      await tester.pumpAndSettle();
+      expect(find.text('Reservation updated.'), findsOneWidget);
+      detail = await h.repo.getOrderDetail(1);
+      expect(detail.lines.single.qtyAllocatedMilli, 2000);
+      expect(detail.order.status, OrderStatus.open);
 
-    // Deliver the full line.
-    await tester.tap(find.text('Deliver'));
-    await tester.pumpAndSettle();
-    await tester.tap(_inSheet(find.widgetWithText(FilledButton, 'Record delivery')));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('All items delivered. Close the order when you’re ready.'),
-      findsOneWidget,
-    );
-    detail = await h.repo.getOrderDetail(1);
-    expect(detail.isFullyFulfilled, isTrue);
-    expect(detail.deliveredSalesCents, 2400);
-    expect(detail.deliveredCostCents, 1600);
-    expect(detail.deliveredProfitCents, 800);
-    expect((await h.repo.getItem(itemId)).stockQtyMilli, 8000);
+      // Deliver the full line.
+      await tester.tap(find.text('Deliver'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        _inSheet(find.widgetWithText(FilledButton, 'Record delivery')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('All items delivered. Close the order when you’re ready.'),
+        findsOneWidget,
+      );
+      detail = await h.repo.getOrderDetail(1);
+      expect(detail.isFullyFulfilled, isTrue);
+      expect(detail.deliveredSalesCents, 2400);
+      expect(detail.deliveredCostCents, 1600);
+      expect(detail.deliveredProfitCents, 800);
+      expect((await h.repo.getItem(itemId)).stockQtyMilli, 8000);
 
-    // Close the order through the confirmation dialog.
-    await _tapVisible(tester, find.text('Close order'));
-    expect(find.text('Close this order?'), findsOneWidget);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.widgetWithText(FilledButton, 'Close order'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Order closed.'), findsOneWidget);
-    expect(find.text('Close order'), findsNothing);
-    expect(find.textContaining('Closed on'), findsOneWidget);
-    detail = await h.repo.getOrderDetail(1);
-    expect(detail.order.status, OrderStatus.closed);
-    expect(detail.order.closedAt, isNotNull);
+      // Close the order through the confirmation dialog.
+      await _tapVisible(tester, find.text('Close order'));
+      expect(find.text('Close this order?'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(FilledButton, 'Close order'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Order closed.'), findsOneWidget);
+      expect(find.text('Close order'), findsNothing);
+      expect(find.textContaining('Closed on'), findsOneWidget);
+      detail = await h.repo.getOrderDetail(1);
+      expect(detail.order.status, OrderStatus.closed);
+      expect(detail.order.closedAt, isNotNull);
 
-    // Closed order is read-only.
-    await _back(tester);
-    expect(find.text('#0001'), findsOneWidget);
-    expect(find.text('Closed'), findsWidgets); // filter chip + card badge
+      // Closed order is read-only.
+      await _back(tester);
+      expect(find.text('#0001'), findsOneWidget);
+      expect(find.text('Closed'), findsWidgets); // filter chip + card badge
 
-    // Reports count the delivery in December 2026.
-    await _tapTab(tester, 'Reports');
-    expect(find.text('December 2026'), findsOneWidget);
-    expect(find.text('€24.00'), findsWidgets);
-    expect(find.text('€16.00'), findsWidgets);
-    expect(find.text('€8.00'), findsWidgets);
-    expect(find.text('33.3%'), findsOneWidget);
-    expect(find.text('Chocolate chip cookies'), findsOneWidget);
+      // Reports count the delivery in December 2026.
+      await _tapTab(tester, 'Reports');
+      expect(find.text('December 2026'), findsOneWidget);
+      expect(find.text('€24.00'), findsWidgets);
+      expect(find.text('€16.00'), findsWidgets);
+      expect(find.text('€8.00'), findsWidgets);
+      expect(find.text('33.3%'), findsOneWidget);
+      expect(find.text('Chocolate chip cookies'), findsOneWidget);
 
-    // Calendar shows the order on 21 December.
-    await _tapTab(tester, 'Calendar');
-    expect(find.text('December 2026'), findsOneWidget);
-    expect(find.text('#0001'), findsOneWidget);
-    expect(find.textContaining('Orders on Monday, 21 December 2026'), findsOneWidget);
-  });
+      // Calendar shows the order on 21 December.
+      await _tapTab(tester, 'Calendar');
+      expect(find.text('December 2026'), findsOneWidget);
+      expect(find.text('#0001'), findsOneWidget);
+      expect(
+        find.textContaining('Orders on Monday, 21 December 2026'),
+        findsOneWidget,
+      );
+    },
+  );
 
-  testWidgets('seeded partial order supports undo last delivery', (tester) async {
+  testWidgets('seeded partial order supports undo last delivery', (
+    tester,
+  ) async {
     final h = await createHarness(seed: true);
     await pumpApp(tester, h);
 
@@ -505,11 +521,19 @@ void main() {
     expect((await h.repo.getItem(3)).stockQtyMilli, 2000);
   });
 
-  testWidgets('seeded screens fit a small phone with larger text', (tester) async {
+  testWidgets('seeded screens fit a small phone with larger text', (
+    tester,
+  ) async {
     final h = await createHarness(seed: true);
     await pumpApp(tester, h, size: const Size(360, 780), textScale: 1.2);
 
-    for (final label in ['Calendar', 'Inventory', 'Reports', 'Settings', 'Orders']) {
+    for (final label in [
+      'Calendar',
+      'Inventory',
+      'Reports',
+      'Settings',
+      'Orders',
+    ]) {
       await _tapTab(tester, label);
       expect(tester.takeException(), isNull, reason: 'tab $label');
     }
@@ -531,8 +555,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('settings backs up, exports CSV and restores with confirmation',
-      (tester) async {
+  testWidgets('settings backs up, exports CSV and restores with confirmation', (
+    tester,
+  ) async {
     final h = await createHarness(seed: true);
     final backup = await h.repo.exportBackupJson();
     await pumpApp(tester, h);
@@ -553,13 +578,16 @@ void main() {
     expect(find.textContaining('Last backup:'), findsOneWidget);
 
     // CSV exports.
-    await _tapVisible(
-      tester,
-      find.textContaining('One row per order line'),
-    );
+    await _tapVisible(tester, find.textContaining('One row per order line'));
     expect(h.device.sharedFiles.last.mimeType, 'text/csv');
-    expect(h.device.sharedFiles.last.fileName, 'sweet-whisk-orders-2026-12-21.csv');
-    expect(h.device.sharedFiles.last.content.startsWith('\uFEFFOrder,'), isTrue);
+    expect(
+      h.device.sharedFiles.last.fileName,
+      'sweet-whisk-orders-2026-12-21.csv',
+    );
+    expect(
+      h.device.sharedFiles.last.content.startsWith('\uFEFFOrder,'),
+      isTrue,
+    );
     expect(h.device.sharedFiles.last.content, contains('#0003'));
     expect(find.text('CSV ready. Choose where to save it.'), findsOneWidget);
 
@@ -567,18 +595,29 @@ void main() {
       tester,
       find.textContaining('Stock on hand, reserved and available'),
     );
-    expect(h.device.sharedFiles.last.fileName, 'sweet-whisk-inventory-2026-12-21.csv');
+    expect(
+      h.device.sharedFiles.last.fileName,
+      'sweet-whisk-inventory-2026-12-21.csv',
+    );
     expect(
       h.device.sharedFiles.last.content,
-      contains('Chocolate chip cookies,Cookies,dozen,9,2,7,8.7689,78.92,12.00,No'),
+      contains(
+        'Chocolate chip cookies,Cookies,dozen,9,2,7,8.7689,78.92,12.00,No',
+      ),
     );
 
     await _tapVisible(
       tester,
       find.textContaining('Sales, cost of goods and gross profit'),
     );
-    expect(h.device.sharedFiles.last.fileName, 'sweet-whisk-monthly-2026-12-21.csv');
-    expect(h.device.sharedFiles.last.content, contains('2026-12,202.00,112.08,89.92,44.5'));
+    expect(
+      h.device.sharedFiles.last.fileName,
+      'sweet-whisk-monthly-2026-12-21.csv',
+    );
+    expect(
+      h.device.sharedFiles.last.content,
+      contains('2026-12,202.00,112.08,89.92,44.5'),
+    );
 
     // An invalid file is rejected before any data changes.
     h.device.nextDocument = PickedDocument(
@@ -587,7 +626,10 @@ void main() {
     );
     await _tapVisible(tester, find.text('Restore backup'));
     expect(h.device.pickFileCalls, 1);
-    expect(find.text('That file is not a valid Sweet Whisk backup.'), findsWidgets);
+    expect(
+      find.text('That file is not a valid Sweet Whisk backup.'),
+      findsWidgets,
+    );
     expect(find.text('Restore this backup?'), findsNothing);
     expect(await h.repo.listItems(), hasLength(6));
 

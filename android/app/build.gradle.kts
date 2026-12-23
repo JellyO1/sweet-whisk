@@ -1,7 +1,23 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android Gradle plugin.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
+val wantsRelease = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+if (wantsRelease && !keystorePropertiesFile.exists()) {
+    throw org.gradle.api.GradleException(
+        "Release signing is not configured. Create android/key.properties with the Sweet Whisk release keystore (see README)."
+    )
 }
 
 android {
@@ -25,11 +41,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Release builds must be signed with the long-lived Sweet Whisk
+            // release key so GitHub updates can install over existing copies.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 }

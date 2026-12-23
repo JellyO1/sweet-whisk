@@ -30,6 +30,15 @@ String capitalizeFirst(String value) {
 String formatDateTime(DateTime value, String locale) =>
     DateFormat.yMMMd(locale).add_Hm().format(value.toLocal());
 
+String formatOneDecimal(num value, String locale) =>
+    NumberFormat.decimalPatternDigits(
+      locale: locale,
+      decimalDigits: 1,
+    ).format(value);
+
+String formatMegabytes(int bytes, String locale) =>
+    '${formatOneDecimal(bytes / 1000000, locale)} MB';
+
 String formatWeekdayNarrow(DateTime value, String locale) =>
     DateFormat('EEEEE', locale).format(value);
 

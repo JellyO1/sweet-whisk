@@ -112,8 +112,7 @@ const Map<String, String> stringsEn = {
   'item.allows_fraction_helper':
       'For things measured by weight or volume, such as 0.5 litre.',
   'item.default_price': 'Default price (optional)',
-  'item.default_price_helper':
-      'Prefilled when you add this item to an order.',
+  'item.default_price_helper': 'Prefilled when you add this item to an order.',
   'item.archived_banner':
       'This item is archived. It cannot be used in new orders.',
   'item.archive': 'Archive item',
@@ -198,7 +197,8 @@ const Map<String, String> stringsEn = {
   'order.notes_hint': 'Allergies, pickup details, message…',
   'order.items_section': 'Items',
   'order.add_item': 'Add item',
-  'order.no_items_yet': 'No items added yet. Add at least one item to the order.',
+  'order.no_items_yet':
+      'No items added yet. Add at least one item to the order.',
   'order.no_items_available': 'Add stock items in Inventory first.',
   'order.pick_item': 'Choose an item',
   'order.add_item_sheet_title': 'Add an item',
@@ -276,13 +276,16 @@ const Map<String, String> stringsEn = {
   'totals.projected_profit': 'Projected profit',
   'totals.profit': 'Profit',
   'totals.final_caption': 'Final figures for this order.',
-  'totals.all_delivered_caption': 'All items delivered. These figures are final.',
-  'totals.projected_actual_caption': 'Includes {actual} profit already delivered.',
+  'totals.all_delivered_caption':
+      'All items delivered. These figures are final.',
+  'totals.projected_actual_caption':
+      'Includes {actual} profit already delivered.',
   'totals.estimate_caption': 'Based on current average stock cost.',
   'totals.estimate_unavailable':
       'Add stock for the remaining items to see the cost estimate.',
   'totals.order_value': 'Order value',
-  'totals.order_value_partial_caption': '{delivered} delivered · {remaining} remaining',
+  'totals.order_value_partial_caption':
+      '{delivered} delivered · {remaining} remaining',
   'totals.sales': 'Sales delivered',
   'totals.cost': 'Cost',
   'totals.cost_partial_caption': '{actual} actual · {estimated} estimated',
@@ -358,10 +361,39 @@ const Map<String, String> stringsEn = {
   'settings.export_ready': 'CSV ready. Choose where to save it.',
   'settings.export_failed': 'Could not create the CSV file.',
   'settings.about_section': 'About',
-  'settings.version': 'Version {version}',
-  'settings.local_only': 'Everything stays on this phone. No account, no cloud.',
+  'settings.version': 'Version {version} ({build})',
+  'settings.local_only':
+      'Your shop data stays on this phone. No account, no cloud.',
   'settings.about_body':
       'Sweet Whisk helps you track stock, reserve it for orders and see the profit from what you deliver.',
+
+  // App updates (Android)
+  'updates.section_title': 'App updates',
+  'updates.installed': 'Installed version: {version} ({build})',
+  'updates.description':
+      'Checks the public GitHub releases for a newer Android version. Your shop data stays on this phone.',
+  'updates.check': 'Check for updates',
+  'updates.checking': 'Checking for updates…',
+  'updates.up_to_date': 'You’re up to date.',
+  'updates.never_checked': 'Not checked yet',
+  'updates.last_checked': 'Last checked: {date}',
+  'updates.available_title': 'Update available',
+  'updates.version_available': 'Version {version}',
+  'updates.release_notes': 'Release notes',
+  'updates.download_size': 'Download size: {size}',
+  'updates.size_mb': '{size} MB',
+  'updates.download_and_install': 'Download and install',
+  'updates.downloading': 'Downloading… {received} of {total}',
+  'updates.downloading_received': 'Downloading… {received}',
+  'updates.downloaded_verified': 'Downloaded and verified.',
+  'updates.install': 'Install update',
+  'updates.allow_installs': 'Allow installs',
+  'updates.permission_needed':
+      'Android needs your permission to install updates. Tap “Allow installs”, turn on “Allow from this source”, then come back.',
+  'updates.installer_opened': 'Confirm the installation in the Android prompt.',
+  'updates.auto_check': 'Check automatically',
+  'updates.auto_check_hint': 'Once a day when the app opens.',
+  'updates.try_again': 'Try again',
 
   // CSV column labels
   'csv.orders.order': 'Order',
@@ -408,7 +440,8 @@ const Map<String, String> stringsEn = {
   'validation.too_long': 'Too long',
   'validation.deliver_max': 'You can deliver at most {max} {unit} right now.',
   'validation.reserve_max': 'You can reserve at most {max} {unit}.',
-  'validation.correct_min': 'Must be at least {min} {unit} reserved for open orders.',
+  'validation.correct_min':
+      'Must be at least {min} {unit} reserved for open orders.',
 
   // Business-rule errors
   'error.name_required': 'Enter a name for the item.',
@@ -440,8 +473,7 @@ const Map<String, String> stringsEn = {
       'Use or correct the remaining stock before archiving this item.',
   'error.item_has_allocations':
       'Release the stock reserved for this item before archiving it.',
-  'error.item_has_open_orders':
-      'This item is still used in an open order.',
+  'error.item_has_open_orders': 'This item is still used in an open order.',
   'error.invalid_backup': 'That file is not a valid Sweet Whisk backup.',
   'error.not_found': 'Not found.',
   'error.contacts_unavailable':
@@ -451,4 +483,20 @@ const Map<String, String> stringsEn = {
   'error.open_link_failed': 'Could not open that link.',
   'error.file_pick_failed': 'Could not open the file picker.',
   'error.file_read_failed': 'Could not read that file.',
+  'error.update_network':
+      'Could not reach GitHub. Check your internet connection and try again.',
+  'error.update_rate_limited':
+      'GitHub is limiting update checks right now. Try again a little later.',
+  'error.update_server':
+      'GitHub returned an unexpected response. Try again later.',
+  'error.update_invalid_release':
+      'The latest GitHub release isn’t a valid update yet.',
+  'error.update_download': 'The update could not be downloaded. Try again.',
+  'error.update_checksum':
+      'The downloaded update failed its integrity check, so it wasn’t installed.',
+  'error.update_storage':
+      'The update could not be saved on this phone. Check free storage and try again.',
+  'error.update_install_failed':
+      'Android could not open the update installer. Try again.',
+  'error.update_not_supported': 'In-app updates are only available on Android.',
 };

@@ -23,6 +23,9 @@ Sweet Whisk is a local-first Flutter bakery stock/order app (English + pt-PT, SQ
 - Device plugins (`flutter_contacts`, `share_plus`, `file_picker`, `url_launcher`, …) are wrapped in `DeviceServices` (`lib/services/device_services.dart`) so tests can fake them; add new device calls there, not directly in widgets.
 - Quantities are integer `*_milli` values (1000 = one unit); money is integer cents. Date-only fields use helpers in `core/dates.dart`.
 - Domain semantics: stock on hand is ready/frozen cookie dough that still needs cooking; reserved means cooked but not yet delivered (delivery consumes stock). `StockNeed` / `listStockNeeds()` / the Inventory `Open order needs` card partition open-order demand into Missing, To cook, and Reserved — keep those meanings and tests aligned.
+- In-app updates are Android-only: `GithubUpdateService` reads the public GitHub release (assets `SweetWhisk-android.apk` and `.sha256`), `AppState` owns the update state machine, `UpdatesSection` is the Settings UI, and the installer goes through `DeviceServices` → `MainActivity` MethodChannel `com.sweetwhisk.sweet_whisk/updater`. Tests use `FakeUpdateService` / `FakeDeviceServices`.
+- Releases: pushing a `vX.Y.Z` tag runs `.github/workflows/android-release.yml`; tag must match `pubspec.yaml` version name. Signing uses `android/key.properties` locally or the four `ANDROID_*` Actions secrets. Never commit keystores, `key.properties`, APKs or `sweet-whisk-backup-*.json`.
+
 
 ## Localization and UI
 

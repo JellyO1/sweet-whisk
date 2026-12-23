@@ -2,7 +2,7 @@
 
 **Sweet Whisk by Laura** is a local-first mobile app for a small cookie and cake shop. It keeps track of the cookies, cakes and batters you make, what is reserved for which order, what has been delivered, what is still outstanding, and the profit each order and each month actually makes.
 
-It runs on **Android and iPhone**, works completely offline, and supports **English** and **Portuguese (Portugal)**.
+It runs on **Android and iPhone**, keeps all shop data offline on the phone, supports **English** and **Portuguese (Portugal)**, and can update itself on Android from **GitHub Releases**.
 
 <p>
   <img src="docs/screenshots/orders-en.png" width="190" alt="Orders list">
@@ -33,8 +33,9 @@ A dedicated set showing **cookies sold individually** (unit = cookie/unidade, wi
 - **Contacts and Instagram** — link an order to a phone contact using the system contact picker (saving a local snapshot of name and number) and/or store an Instagram handle that opens the profile externally. No Instagram login, API lookup or scraping is involved.
 - **Backup and restore** — create a single versioned JSON backup and restore it through the system share sheet and file picker. Restoring validates the file and replaces all data only after confirmation.
 - **CSV exports** — orders (one row per order line), inventory and monthly figures, ready for Excel, Numbers or Google Sheets.
+- **Android app updates** — Settings → App updates checks the public GitHub releases, shows release notes, downloads the APK with progress and verifies its SHA-256 checksum before opening Android’s installer. An optional daily automatic check shows a dot on the Settings tab when an update is waiting.
 
-All data lives in a local SQLite database on the phone. There is no account, backend, analytics or cloud sync. The Android release build requests no internet permission.
+All shop data lives in a local SQLite database on the phone. There is no account, backend, analytics or cloud sync. On Android the app contacts only GitHub (`api.github.com` and `github.com`) when you check for or download an update. The iPhone build does not include the updater.
 
 ---
 
@@ -105,11 +106,12 @@ The visual identity comes from the supplied **Sweet Whisk by Laura** logo:
 
 ## Tech stack and project layout
 
-- **Flutter 3.38 / Dart 3.10**, Material 3
-- **sqflite** local SQLite database (no network, no ORM)
+- **Flutter 3.50.4 / Dart 3.14.4** (FVM stable), Material 3
+- **sqflite** local SQLite database (no ORM)
 - **provider** for app state
 - **intl** for pt-PT/en date, number and currency formatting
 - **flutter_svg** for brand assets
+- **http** and **crypto** for GitHub release checks, APK download and SHA-256 verification
 - **flutter_contacts**, **url_launcher**, **share_plus**, **file_picker**, **path_provider**, **package_info_plus** for device features
 
 ```
@@ -122,25 +124,31 @@ lib/
     shop_repository.dart       transactional stock, order, report and backup operations
     backup_codec.dart          backup parsing, validation and integrity checks
     csv_exporter.dart          localized CSV builders
-  services/device_services.dart  thin boundary around contacts, files, sharing and links
-  state/app_state.dart         data revision, language, backup and export coordination
+  services/device_services.dart  thin boundary around contacts, files, sharing, links and the APK installer channel
+  updates/
+    update_service.dart        update model, service interface and unsupported fallback
+    github_update_service.dart GitHub release parsing, APK download and checksum verification
+  state/app_state.dart         data revision, language, backup/export and updater state machine
   l10n/                        English and pt-PT catalogues + Localizations delegate
   ui/
-    home_shell.dart            5-tab shell (Orders, Calendar, Inventory, Reports, Settings)
+    home_shell.dart            5-tab shell (Orders, Calendar, Inventory, Reports, Settings), self-update badge and launch check
     orders/, inventory/, calendar/, reports/, settings/, widgets/
+    settings/updates_section.dart  Android-only updates card
 assets/
   brand/                       cleaned logo, derived emblem, launcher/splash sources
   fonts/                       Fraunces and DM Sans + licences
-android/, ios/                 native projects, icons, splash, permissions
-test/                          unit, data-integrity, widget tests and test harness
+android/, ios/                 native projects, icons, splash, permissions, update installer channel
+.github/workflows/             Android release workflow (tag → signed APK + GitHub Release)
+test/                          unit, data-integrity, updater, widget tests and test harness
 docs/screenshots/              visual reference captures (demo data)
+docs/releases/                 release notes embedded in GitHub Releases (shown in the updater)
 ```
 
 ---
 
 ## Running the app
 
-Requirements: Flutter 3.38+ (Dart 3.10+) or FVM. From this workspace:
+Requirements: Flutter 3.50.4 (Dart 3.14+) or FVM. From this workspace:
 
 ```bash
 fvm flutter pub get
@@ -156,11 +164,11 @@ No demo data is included in the production app. Demo data used for screenshots l
 ## Tests and checks
 
 ```bash
-flutter analyze
-flutter test
+fvm flutter analyze --no-fatal-infos
+fvm flutter test
 ```
 
-The suite covers:
+`--no-fatal-infos` keeps the Flutter 3.50 `material.dart` deprecation notices informational while still failing on real errors and warnings. The suite covers:
 
 - weighted-average costing, rounding and proportional pool consumption;
 - open-order needs for missing, to-cook and reserved cooked stock across deliveries and reservations;
@@ -169,6 +177,8 @@ The suite covers:
 - monthly and per-item reports across month boundaries;
 - backup round-trip, tampered/inconsistent backup rejection and replace-only restore;
 - localized CSV output;
+- GitHub release parsing, version comparison, checksum verification, download errors and storage failures;
+- updater state: manual checks, daily automatic checks, download/install permission flow, retries and Portuguese/English labels;
 - English/Portuguese key and placeholder parity;
 - widget flows: onboarding, item creation, language switching, stock sheets, full order lifecycle with totals, undo, backup/restore preview and CSV export buttons, plus a small-phone/larger-text layout pass.
 
@@ -178,26 +188,58 @@ Tests use in-memory SQLite (`sqflite_common_ffi`, no-isolate mode) and fake devi
 
 ## Building for Android
 
-The project uses Gradle wrapper 9.5.0, Android Gradle Plugin 9.3.1 and Kotlin 2.4.20 (the Flutter 3.50 Android toolchain). It requires **JDK 17 or newer**. On this machine Android Studio's bundled JBR is JDK 25; the build is verified with the installed JDK 21, selected once with:
+The project uses Gradle wrapper 9.5.0, Android Gradle Plugin 9.3.1 and Kotlin 2.4.20 (the Flutter 3.50 Android toolchain). It requires **JDK 17–24**. On this machine Android Studio's bundled JBR is JDK 25; the build is verified with the installed JDK 21:
 
 ```bash
-flutter config --jdk-dir=/usr/lib/jvm/java-21-openjdk
-flutter build apk --release
+fvm flutter config --jdk-dir=/usr/lib/jvm/java-21-openjdk
+fvm flutter build apk --release
 ```
 
-or invoke the wrapper directly:
+Release builds require `android/key.properties` pointing at the Sweet Whisk release keystore; without it the Gradle configuration fails with a signing message. The keystore and passwords live outside the repository (currently `~/.config/sweet-whisk/keys/sweet-whisk-release.jks` and `credentials.txt`, both readable only by your user). **Back those files up privately.** Losing the keystore means existing installs cannot be updated and would have to be uninstalled and reinstalled from a backup.
+
+The release manifest declares:
+
+- `READ_CONTACTS` — optionally attach a phone number from the system contact picker; if declined, the picker falls back to name only.
+- `INTERNET` — check `api.github.com` and download release APKs from `github.com`.
+- `REQUEST_INSTALL_PACKAGES` — hand a verified update to Android's package installer. Distribution through GitHub Releases is a sideload flow; Google Play restricts this permission, so a Play Store release would need a different update mechanism.
+
+The app icon and native splash were generated with `flutter_launcher_icons`; the native splash assets are checked in and no runtime splash plugin is needed.
+
+### Releases and GitHub Actions
+
+Pushing a tag such as `v1.1.0` runs [`android-release.yml`](.github/workflows/android-release.yml):
+
+1. checks the tag matches `version:` in `pubspec.yaml` (for example `1.1.0+2` ↔ `v1.1.0`);
+2. installs JDK 21 and Flutter 3.50.4, runs `flutter analyze --no-fatal-infos` and `flutter test`;
+3. writes the release keystore and `android/key.properties` from four repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`;
+4. builds a universal signed release APK and publishes a GitHub Release with:
+   - `SweetWhisk-android.apk`
+   - `SweetWhisk-android.apk.sha256`
+   - release notes from `docs/releases/<tag>.md` when that file exists.
+
+Tags containing `-` (for example `v1.2.0-beta.1`) are published as pre-releases and are ignored by the in-app updater, which reads `/releases/latest`.
+
+To cut a release:
 
 ```bash
-cd android
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew assembleRelease
+# bump the version name and build number in pubspec.yaml, add release notes
+git tag v1.1.0
+git push origin v1.1.0
+gh run watch
 ```
 
-Built APKs from this workspace:
+### How the in-app updater works
 
-- `build/app/outputs/flutter-apk/app-debug.apk`
-- `build/app/outputs/flutter-apk/app-release.apk` — release mode, currently signed with the template's debug signing key. Configure your own release keystore before distributing it.
+- The app checks `https://api.github.com/repos/JellyO1/sweet-whisk/releases/latest` (override at build time with `--dart-define=UPDATE_REPO=owner/repo`). No token or account is needed.
+- A newer `vMAJOR.MINOR.PATCH` tag shows the release notes and download size. The APK is streamed to the temporary `updates/` directory; SHA-256 is verified against the `.sha256` asset before the installer is launched.
+- Android verifies the APK signature at install time: releases not signed with the same release key are rejected. Keep using the same keystore.
+- If “Install unknown apps” is not allowed yet, the app opens that system setting and refreshes its state when you return.
+- Up-front data is untouched by an app update; the SQLite database is preserved and future schema changes must use `AppDatabase._migrate`.
+- First install of a release-key-signed build cannot replace an older debug-signed build. Back up, uninstall, install, restore — afterwards, in-app updates work.
 
-The release manifest declares `READ_CONTACTS` (for attaching a phone number from the contact picker; access can be declined and the picker falls back to name-only) and no internet permission. App icons and the native splash screen were generated with `flutter_launcher_icons`; the native splash assets are checked in and the runtime splash plugin dependency is not required.
+### 1.0.0 → 1.1.0 signing transition
+
+Older APKs (including `SweetWhisk-1.0.0.apk`) were signed with the debug key. Install `v1.1.0` once manually (Settings → Create backup first if the phone has real data), then restore the backup.
 
 ## Building for iPhone
 
@@ -257,7 +299,8 @@ All CSVs use UTF-8 with BOM (for Excel), CRLF line endings, RFC 4180 quoting, IS
 ## Known limits and next steps
 
 - **One phone is the source of truth.** There is no live sync between devices; moving to a new phone is backup + restore. The backup file can be used to replace another phone's data, not merge two phones.
-- **iPhone packaging is deferred** as agreed; see the build notes above.
-- Release APKs are debug-signed and use the template application ID `com.sweetwhisk.sweet_whisk`; set a production application ID and signing key before publishing.
+- **iPhone packaging is deferred** as agreed; see the build notes above. The in-app updater is Android-only and hidden on iPhone.
+- **In-app updates use GitHub Releases on Android only.** Release checks require an internet connection; tag pushes publish immediately after CI passes. Pre-release tags are ignored by the stable updater channel.
+- The application ID remains `com.sweetwhisk.sweet_whisk`; changing it would break the Android update path.
 - Real-device testing is still recommended for the contact picker permission flow and share sheet/file picker on both platforms.
 - Not in v1 by design: recipes/ingredients, waste/overhead accounting, VAT, payments/deposits, discounts/fees, automatic scheduled backups, notifications and photo attachments.

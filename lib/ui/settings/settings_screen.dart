@@ -13,6 +13,7 @@ import '../widgets/app_card.dart';
 import '../widgets/brand.dart';
 import '../widgets/brand_app_bar.dart';
 import '../widgets/empty_state.dart';
+import 'updates_section.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -81,8 +82,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'date': formatDateTime(preview.exportedAt.toLocal(), locale),
           'items': l10n.trn('count.items', preview.itemCount),
           'orders': l10n.trn('count.orders', preview.orderCount),
-          'deliveries':
-              l10n.trn('count.deliveries', preview.fulfillmentCount),
+          'deliveries': l10n.trn('count.deliveries', preview.fulfillmentCount),
         }),
         confirmLabel: l10n.tr('settings.restore_confirm_ok'),
         cancelLabel: l10n.tr('common.cancel'),
@@ -111,7 +111,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _export(Future<void> Function(AppLocalizations l10n) action) async {
+  Future<void> _export(
+    Future<void> Function(AppLocalizations l10n) action,
+  ) async {
     if (_busy) return;
     final l10n = context.l10n;
     setState(() => _busy = true);
@@ -160,9 +162,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               children: [
                                 Text(
                                   l10n.tr('app_name'),
-                                  style: theme.textTheme.headlineSmall!.copyWith(
-                                    fontSize: 25,
-                                  ),
+                                  style: theme.textTheme.headlineSmall!
+                                      .copyWith(fontSize: 25),
                                 ),
                                 const SizedBox(height: 1),
                                 DottedText(l10n.tr('app_tagline')),
@@ -170,6 +171,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 Text(
                                   l10n.tr('settings.version', {
                                     'version': state.appVersion,
+                                    'build': state.appBuildNumber,
                                   }),
                                   style: theme.textTheme.bodySmall,
                                 ),
@@ -211,6 +213,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
                 ),
+
+                // Android in-app updates
+                const UpdatesSection(),
 
                 // Language
                 SectionHeader(
@@ -316,7 +321,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               lastBackup == null
                                   ? l10n.tr('settings.never_backed_up')
                                   : l10n.tr('settings.last_backup', {
-                                      'date': formatDateTime(lastBackup, locale),
+                                      'date': formatDateTime(
+                                        lastBackup,
+                                        locale,
+                                      ),
                                     }),
                               style: theme.textTheme.bodySmall!.copyWith(
                                 fontSize: 12.8,
@@ -334,7 +342,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         onPressed: _busy ? null : _restoreBackup,
-                        icon: const Icon(Icons.settings_backup_restore_rounded, size: 19),
+                        icon: const Icon(
+                          Icons.settings_backup_restore_rounded,
+                          size: 19,
+                        ),
                         label: Text(l10n.tr('settings.restore_backup')),
                       ),
                     ],
@@ -370,7 +381,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         title: l10n.tr('settings.export_inventory'),
                         description: l10n.tr('settings.export_inventory_desc'),
                         enabled: !_busy,
-                        onTap: () => _export((l) => state.exportInventoryCsv(l)),
+                        onTap: () =>
+                            _export((l) => state.exportInventoryCsv(l)),
                       ),
                       const Divider(height: 1, indent: 14, endIndent: 14),
                       _ExportRow(

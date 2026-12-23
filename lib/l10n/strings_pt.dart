@@ -367,11 +367,39 @@ const Map<String, String> stringsPt = {
   'settings.export_ready': 'CSV pronto. Escolha onde o guardar.',
   'settings.export_failed': 'Não foi possível criar o ficheiro CSV.',
   'settings.about_section': 'Sobre',
-  'settings.version': 'Versão {version}',
+  'settings.version': 'Versão {version} ({build})',
   'settings.local_only':
-      'Tudo fica neste telemóvel. Sem conta, sem nuvem.',
+      'Os dados da sua loja ficam neste telemóvel. Sem conta, sem nuvem.',
   'settings.about_body':
       'O Sweet Whisk ajuda a controlar o stock, reservá-lo para encomendas e ver o lucro do que entrega.',
+
+  // App updates (Android)
+  'updates.section_title': 'Atualizações da app',
+  'updates.installed': 'Versão instalada: {version} ({build})',
+  'updates.description':
+      'Verifica se há uma versão Android mais recente nas versões públicas do GitHub. Os dados da sua loja ficam neste telemóvel.',
+  'updates.check': 'Procurar atualizações',
+  'updates.checking': 'A procurar atualizações…',
+  'updates.up_to_date': 'Tem a versão mais recente.',
+  'updates.never_checked': 'Ainda não verificada',
+  'updates.last_checked': 'Última verificação: {date}',
+  'updates.available_title': 'Atualização disponível',
+  'updates.version_available': 'Versão {version}',
+  'updates.release_notes': 'Notas da versão',
+  'updates.download_size': 'Tamanho da transferência: {size}',
+  'updates.size_mb': '{size} MB',
+  'updates.download_and_install': 'Transferir e instalar',
+  'updates.downloading': 'A transferir… {received} de {total}',
+  'updates.downloading_received': 'A transferir… {received}',
+  'updates.downloaded_verified': 'Transferida e verificada.',
+  'updates.install': 'Instalar atualização',
+  'updates.allow_installs': 'Permitir instalações',
+  'updates.permission_needed':
+      'O Android precisa da sua permissão para instalar atualizações. Toque em «Permitir instalações», ative «Permitir desta origem» e volte aqui.',
+  'updates.installer_opened': 'Confirme a instalação na janela do Android.',
+  'updates.auto_check': 'Verificar automaticamente',
+  'updates.auto_check_hint': 'Uma vez por dia, ao abrir a aplicação.',
+  'updates.try_again': 'Tentar novamente',
 
   // CSV column labels
   'csv.orders.order': 'Encomenda',
@@ -412,8 +440,7 @@ const Map<String, String> stringsPt = {
   'validation.required': 'Obrigatório',
   'validation.invalid_quantity': 'Introduza uma quantidade válida',
   'validation.whole_quantity': 'Use apenas unidades inteiras',
-  'validation.quantity_positive':
-      'A quantidade tem de ser superior a zero',
+  'validation.quantity_positive': 'A quantidade tem de ser superior a zero',
   'validation.invalid_price': 'Introduza um preço válido',
   'validation.invalid_instagram':
       'Introduza um nome de utilizador do Instagram válido',
@@ -444,8 +471,7 @@ const Map<String, String> stringsPt = {
   'error.invalid_instagram':
       'Introduza um nome de utilizador do Instagram válido.',
   'error.order_not_open': 'Só é possível alterar encomendas abertas.',
-  'error.exceeds_remaining':
-      'Essa quantidade é superior à que falta entregar.',
+  'error.exceeds_remaining': 'Essa quantidade é superior à que falta entregar.',
   'error.insufficient_stock':
       'Não há stock não reservado suficiente. Liberte stock de outras encomendas ou adicione stock primeiro.',
   'error.cannot_cancel_fulfilled':
@@ -467,4 +493,22 @@ const Map<String, String> stringsPt = {
   'error.open_link_failed': 'Não foi possível abrir essa ligação.',
   'error.file_pick_failed': 'Não foi possível abrir o seletor de ficheiros.',
   'error.file_read_failed': 'Não foi possível ler esse ficheiro.',
+  'error.update_network':
+      'Não foi possível contactar o GitHub. Verifique a ligação à internet e tente novamente.',
+  'error.update_rate_limited':
+      'O GitHub está a limitar os pedidos de atualização neste momento. Tente novamente dentro de momentos.',
+  'error.update_server':
+      'O GitHub devolveu uma resposta inesperada. Tente novamente mais tarde.',
+  'error.update_invalid_release':
+      'A versão mais recente no GitHub ainda não é uma atualização válida.',
+  'error.update_download':
+      'Não foi possível transferir a atualização. Tente novamente.',
+  'error.update_checksum':
+      'A atualização transferida falhou a verificação de integridade e não foi instalada.',
+  'error.update_storage':
+      'Não foi possível guardar a atualização neste telemóvel. Verifique o espaço livre e tente novamente.',
+  'error.update_install_failed':
+      'O Android não conseguiu abrir o instalador de atualizações. Tente novamente.',
+  'error.update_not_supported':
+      'As atualizações integradas só estão disponíveis no Android.',
 };

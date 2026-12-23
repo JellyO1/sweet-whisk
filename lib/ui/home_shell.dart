@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/app_colors.dart';
 import '../../l10n/app_localizations.dart';
+import '../state/app_state.dart';
 import 'calendar/calendar_screen.dart';
 import 'inventory/inventory_screen.dart';
 import 'orders/orders_screen.dart';
@@ -18,6 +20,15 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<AppState>().maybeAutoCheckForUpdates();
+    });
+  }
+
   void _select(int index) {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_index == index) return;
@@ -27,6 +38,9 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final hasUpdate = context.select<AppState, bool>(
+      (state) => state.updateAvailable,
+    );
     return Scaffold(
       body: IndexedStack(
         index: _index,
@@ -68,13 +82,36 @@ class _HomeShellState extends State<HomeShell> {
               label: l10n.tr('nav.reports'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.settings_outlined),
-              selectedIcon: const Icon(Icons.settings_rounded),
+              icon: _UpdateBadge(
+                show: hasUpdate,
+                child: const Icon(Icons.settings_outlined),
+              ),
+              selectedIcon: _UpdateBadge(
+                show: hasUpdate,
+                child: const Icon(Icons.settings_rounded),
+              ),
               label: l10n.tr('nav.settings'),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _UpdateBadge extends StatelessWidget {
+  const _UpdateBadge({required this.show, required this.child});
+
+  final bool show;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Badge(
+      isLabelVisible: show,
+      backgroundColor: AppColors.terracotta,
+      smallSize: 8,
+      child: child,
     );
   }
 }

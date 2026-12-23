@@ -8,6 +8,7 @@ import 'data/app_database.dart';
 import 'data/shop_repository.dart';
 import 'services/device_services.dart';
 import 'state/app_state.dart';
+import 'updates/github_update_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,6 +28,7 @@ Future<void> main() async {
   final state = AppState(
     repository: repository,
     device: PluginDeviceServices(),
+    updates: GithubUpdateService(),
   );
   await state.init();
   runApp(SweetWhiskApp(state: state));

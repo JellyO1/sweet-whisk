@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
@@ -47,11 +47,33 @@ abstract class DeviceServices {
   Future<bool> openPhone(String phone);
 
   Future<String> appVersion();
+
+  Future<String> appBuildNumber();
+
+  /// True on Android, where the app can download and hand an APK to the system
+  /// package installer. iOS updates go through TestFlight/App Store instead.
+  bool get supportsInAppUpdates;
+
+  /// Whether Android allows this app to request package installs.
+  Future<bool> canInstallPackages();
+
+  /// Opens Android's "Install unknown apps" page for Sweet Whisk.
+  Future<void> openInstallPermissionSettings();
+
+  /// Opens the system package installer for a verified APK in app storage.
+  Future<void> installApk(String path);
 }
 
 class PluginDeviceServices implements DeviceServices {
+  static const MethodChannel _updaterChannel = MethodChannel(
+    'com.sweetwhisk.sweet_whisk/updater',
+  );
+
   @override
   bool get supportsContactPicker => Platform.isAndroid || Platform.isIOS;
+
+  @override
+  bool get supportsInAppUpdates => Platform.isAndroid;
 
   @override
   Future<PickedContact?> pickContact() async {
@@ -61,12 +83,17 @@ class PluginDeviceServices implements DeviceServices {
     try {
       Contact? contact;
       if (Platform.isAndroid) {
-        var status = await FlutterContacts.permissions.check(PermissionType.read);
+        var status = await FlutterContacts.permissions.check(
+          PermissionType.read,
+        );
         if (status == PermissionStatus.notDetermined ||
             status == PermissionStatus.denied) {
-          status = await FlutterContacts.permissions.request(PermissionType.read);
+          status = await FlutterContacts.permissions.request(
+            PermissionType.read,
+          );
         }
-        final granted = status == PermissionStatus.granted ||
+        final granted =
+            status == PermissionStatus.granted ||
             status == PermissionStatus.limited;
         // Asking for phone properties needs READ_CONTACTS on Android. If the
         // user declines, the permissionless picker still returns name and id.
@@ -151,7 +178,10 @@ class PluginDeviceServices implements DeviceServices {
   @override
   Future<bool> openExternalUrl(String url) async {
     try {
-      return await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      return await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
     } catch (_) {
       return false;
     }
@@ -160,7 +190,10 @@ class PluginDeviceServices implements DeviceServices {
   @override
   Future<bool> openPhone(String phone) async {
     try {
-      final uri = Uri(scheme: 'tel', path: phone.replaceAll(RegExp(r'\s+'), ''));
+      final uri = Uri(
+        scheme: 'tel',
+        path: phone.replaceAll(RegExp(r'\s+'), ''),
+      );
       return await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {
       return false;
@@ -174,6 +207,57 @@ class PluginDeviceServices implements DeviceServices {
       return info.version;
     } catch (_) {
       return '1.0.0';
+    }
+  }
+
+  @override
+  Future<String> appBuildNumber() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      return info.buildNumber;
+    } catch (_) {
+      return '1';
+    }
+  }
+
+  @override
+  Future<bool> canInstallPackages() async {
+    if (!supportsInAppUpdates) return false;
+    try {
+      return await _updaterChannel.invokeMethod<bool>('canInstallPackages') ??
+          false;
+    } on AppException {
+      rethrow;
+    } catch (_) {
+      throw const AppException('update_install_failed');
+    }
+  }
+
+  @override
+  Future<void> openInstallPermissionSettings() async {
+    if (!supportsInAppUpdates) {
+      throw const AppException('update_not_supported');
+    }
+    try {
+      await _updaterChannel.invokeMethod<void>('openInstallPermissionSettings');
+    } on AppException {
+      rethrow;
+    } catch (_) {
+      throw const AppException('update_install_failed');
+    }
+  }
+
+  @override
+  Future<void> installApk(String path) async {
+    if (!supportsInAppUpdates) {
+      throw const AppException('update_not_supported');
+    }
+    try {
+      await _updaterChannel.invokeMethod<void>('installApk', {'path': path});
+    } on AppException {
+      rethrow;
+    } catch (_) {
+      throw const AppException('update_install_failed');
     }
   }
 }

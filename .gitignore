@@ -46,3 +46,10 @@ app.*.map.json
 
 # FVM Version Cache
 .fvm/
+
+# Local release signing and update artifacts
+/android/key.properties
+*.jks
+*.keystore
+*.apk
+sweet-whisk-backup-*.json
