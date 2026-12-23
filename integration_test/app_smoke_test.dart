@@ -146,6 +146,12 @@ void main() {
         await tester.tap(find.widgetWithText(FilledButton, 'New item'));
         await tester.pump();
         await _pumpUntilFound(tester, find.byType(NavigationBar));
+        // FutureBuilder keeps the previous empty list while the new SQLite
+        // query runs, so wait for the inventory to show the item/FAB.
+        await _pumpUntilFound(
+          tester,
+          find.widgetWithText(FloatingActionButton, 'New item'),
+        );
 
         expect(find.text('Integration smoke cookies'), findsOneWidget);
         final items = await repo.listItems();
@@ -204,6 +210,7 @@ void main() {
         expect(find.text('No orders yet'), findsOneWidget);
 
         await _tapTab(tester, 'Inventory');
+        await _pumpUntilFound(tester, find.text('Integration smoke cookies'));
         await tester.ensureVisible(find.text('Integration smoke cookies'));
         await tester.pumpAndSettle();
         expect(find.text('Integration smoke cookies'), findsOneWidget);
