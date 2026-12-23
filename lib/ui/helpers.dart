@@ -145,6 +145,9 @@ class AppSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Center(
+        // Shrink-wrap vertically so the sheet stays anchored to the bottom
+        // instead of expanding to the full height of the route.
+        heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: Column(

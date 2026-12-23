@@ -185,6 +185,41 @@ void main() {
     expect(find.text('Stock added'), findsWidgets);
   });
 
+  testWidgets('bottom sheets hug their content and stay bottom-anchored', (
+    tester,
+  ) async {
+    final h = await createHarness();
+    final itemId = await h.repo.createItem(
+      const StockItemDraft(
+        name: 'Fudge brownies',
+        category: ItemCategory.cookie,
+        unitLabel: 'box',
+        allowsFraction: false,
+        defaultPriceCents: 1500,
+      ),
+    );
+    await h.repo.addStock(
+      itemId,
+      quantityMilli: 4000,
+      totalCostCents: 2000,
+      addedOn: DateTime(2026, 12, 18),
+    );
+    h.state.bump();
+    await pumpApp(tester, h);
+
+    await _tapTab(tester, 'Inventory');
+    await tester.tap(find.text('Fudge brownies'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add stock'));
+    await tester.pumpAndSettle();
+
+    final sheetRect = tester.getRect(find.byType(AppSheet));
+    expect(sheetRect.bottom, closeTo(844, 0.5));
+    expect(sheetRect.height, lessThan(700));
+    final titleRect = tester.getRect(_inSheet(find.text('Add stock')).first);
+    expect(titleRect.top - sheetRect.top, lessThan(60));
+  });
+
   testWidgets('inventory overview splits items to cook, add or deliver', (
     tester,
   ) async {
