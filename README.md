@@ -20,6 +20,7 @@ A dedicated set showing **cookies sold individually** (unit = cookie/unidade, wi
 ## What it does
 
 - **Inventory** — create each cookie, cake or batter you make as a stock item with its own unit (dozen, cake, litre, box…). The app shows **on hand**, **reserved** and **available** quantities, stock value and weighted-average cost. You can allow decimal quantities for things sold by weight or volume.
+- **Open order needs** — on-hand stock is ready or frozen dough that still needs cooking, while reserved stock is cooked and awaiting delivery. The Inventory overview splits each item's undelivered open-order quantity into what is **missing from inventory** (not on hand yet), what is **to cook** from available dough, and what is already **reserved** (cooked but not yet delivered) — for example 2 dozen missing, 3 dozen to cook and 4 dozen reserved. It updates as stock is added, reservations change and deliveries are recorded, and confirms when nothing remains to cook, add or deliver. The card header stays in place while its rows animate closed and reopen.
 - **Stock in and corrections** — add stock with a quantity, total cost and date. A count correction fixes counting mistakes without affecting profit. Unused items can be archived and restored; items used by past orders stay in history.
 - **Orders** — create an order with a due date, optional customer name, optional phone contact and optional Instagram handle. Each line tracks **ordered**, **reserved**, **delivered** and **remaining** quantities.
 - **Reservations** — reserve available stock for a line, change the reservation or release it. Reserved stock stays on hand but is no longer available to other orders.
@@ -162,6 +163,7 @@ flutter test
 The suite covers:
 
 - weighted-average costing, rounding and proportional pool consumption;
+- open-order needs for missing, to-cook and reserved cooked stock across deliveries and reservations;
 - allocations, reservation guards, partial deliveries, undo, close/close-with-remainder/cancel and edits;
 - stock corrections, archiving, fractional units and restoring archived items;
 - monthly and per-item reports across month boundaries;
@@ -176,7 +178,7 @@ Tests use in-memory SQLite (`sqflite_common_ffi`, no-isolate mode) and fake devi
 
 ## Building for Android
 
-The generated Gradle wrapper is 8.14 (matching Flutter 3.38). It requires **JDK 17–24**; Kotlin/Gradle 8.14 cannot parse a JDK 25 version string such as `25.0.4.1`. On the current machine Android Studio's bundled JBR is JDK 25, so either select the installed JDK 21 once:
+The project uses Gradle wrapper 9.5.0, Android Gradle Plugin 9.3.1 and Kotlin 2.4.20 (the Flutter 3.50 Android toolchain). It requires **JDK 17 or newer**. On this machine Android Studio's bundled JBR is JDK 25; the build is verified with the installed JDK 21, selected once with:
 
 ```bash
 flutter config --jdk-dir=/usr/lib/jvm/java-21-openjdk

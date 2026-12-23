@@ -86,6 +86,17 @@ const Map<String, String> stringsEn = {
   'inventory.show_archived': 'Show archived ({count})',
   'inventory.hide_archived': 'Hide archived',
   'inventory.stock_overview': '{items} · Stock value {value}',
+  'inventory.needs_title': 'Open order needs',
+  'inventory.needs_count.one': '1 item with open order needs',
+  'inventory.needs_count.other': '{count} items with open order needs',
+  'inventory.needs_none':
+      'Nothing left to cook, add or deliver for open orders.',
+  'inventory.needs_close': 'Close open order needs',
+  'inventory.needs_show': 'Show open order needs',
+  'inventory.needs_meta': 'Needed {needed} · Reserved {reserved}',
+  'inventory.needs_missing': 'Missing {qty}',
+  'inventory.needs_cook': 'To cook {qty}',
+  'inventory.needs_reserved': 'Reserved {qty}',
 
   // Item form and detail
   'item.new_title': 'New item',

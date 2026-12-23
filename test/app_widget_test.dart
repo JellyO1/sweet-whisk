@@ -179,6 +179,157 @@ void main() {
     expect(find.text('Stock added'), findsWidgets);
   });
 
+  testWidgets('inventory overview splits items to cook, add or deliver',
+      (tester) async {
+    final h = await createHarness();
+    final cookieId = await h.repo.createItem(
+      const StockItemDraft(
+        name: 'Chocolate chip cookies',
+        category: ItemCategory.cookie,
+        unitLabel: 'dozen',
+        allowsFraction: false,
+        defaultPriceCents: 1200,
+      ),
+    );
+    final cakeId = await h.repo.createItem(
+      const StockItemDraft(
+        name: 'Vanilla cake',
+        category: ItemCategory.cake,
+        unitLabel: 'cake',
+        allowsFraction: false,
+        defaultPriceCents: 2800,
+      ),
+    );
+    final brownieId = await h.repo.createItem(
+      const StockItemDraft(
+        name: 'Fudge brownies',
+        category: ItemCategory.cookie,
+        unitLabel: 'box',
+        allowsFraction: false,
+        defaultPriceCents: 1500,
+      ),
+    );
+    final bakedOn = DateTime(2026, 12, 18);
+    await h.repo.addStock(
+      cookieId,
+      quantityMilli: 3000,
+      totalCostCents: 2400,
+      addedOn: bakedOn,
+    );
+    await h.repo.addStock(
+      cakeId,
+      quantityMilli: 1000,
+      totalCostCents: 1200,
+      addedOn: bakedOn,
+    );
+    await h.repo.addStock(
+      brownieId,
+      quantityMilli: 2000,
+      totalCostCents: 1000,
+      addedOn: bakedOn,
+    );
+    await h.repo.createOrder(
+      OrderDraft(
+        dueDate: DateTime(2026, 12, 24),
+        customerName: 'Maria Silva',
+        lines: const [
+          OrderLineDraft(itemId: 1, quantityMilli: 5000, unitPriceCents: 1200),
+          OrderLineDraft(itemId: 2, quantityMilli: 3000, unitPriceCents: 2800),
+          OrderLineDraft(itemId: 3, quantityMilli: 1000, unitPriceCents: 1500),
+        ],
+      ),
+    );
+    h.state.bump();
+    await pumpApp(tester, h);
+
+    await _tapTab(tester, 'Inventory');
+    expect(find.text('Open order needs'), findsOneWidget);
+    expect(find.text('3 items with open order needs'), findsOneWidget);
+    expect(find.text('Needed 5 dozen · Reserved 0'), findsOneWidget);
+    expect(find.text('Needed 3 cake · Reserved 0'), findsOneWidget);
+    expect(find.text('Needed 1 box · Reserved 0'), findsOneWidget);
+    expect(find.text('Missing 2 dozen'), findsOneWidget);
+    expect(find.text('To cook 3 dozen'), findsOneWidget);
+    expect(find.text('Missing 2 cake'), findsOneWidget);
+    expect(find.text('To cook 1 cake'), findsOneWidget);
+    expect(find.text('To cook 1 box'), findsOneWidget);
+    expect(find.text('Reserved 1 box'), findsNothing);
+    // The brownies appear in both the overview and item list.
+    expect(find.text('Fudge brownies'), findsNWidgets(2));
+
+    // Closing animates only the card children; the header stays in place.
+    await tester.tap(find.byTooltip('Close open order needs'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open order needs'), findsOneWidget);
+    expect(find.text('3 items with open order needs'), findsOneWidget);
+    expect(find.text('Missing 2 dozen'), findsNothing);
+    expect(find.text('Show open order needs'), findsNothing);
+    await tester.tap(find.byTooltip('Show open order needs'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open order needs'), findsOneWidget);
+    expect(find.text('Missing 2 dozen'), findsOneWidget);
+
+    // A row opens the item detail screen.
+    await tester.tap(find.text('Needed 5 dozen · Reserved 0'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stock value'), findsOneWidget);
+    await _back(tester);
+    expect(find.text('Open order needs'), findsOneWidget);
+
+    // Adding stock clears the missing quantities.
+    await h.repo.addStock(
+      cookieId,
+      quantityMilli: 2000,
+      totalCostCents: 1600,
+      addedOn: DateTime(2026, 12, 21),
+    );
+    await h.repo.addStock(
+      cakeId,
+      quantityMilli: 2000,
+      totalCostCents: 2400,
+      addedOn: DateTime(2026, 12, 21),
+    );
+    h.state.bump();
+    await tester.pumpAndSettle();
+    expect(find.text('To cook 5 dozen'), findsOneWidget);
+    expect(find.text('To cook 3 cake'), findsOneWidget);
+    expect(find.text('To cook 1 box'), findsOneWidget);
+    expect(find.text('Reserved 5 dozen'), findsNothing);
+    expect(find.textContaining('Missing '), findsNothing);
+
+    // Reserving marks the cooked stock as reserved and awaiting delivery.
+    final lines = (await h.repo.getOrderDetail(1)).lines;
+    for (final line in lines) {
+      await h.repo.setLineAllocation(line.id, line.qtyOrderedMilli);
+    }
+    h.state.bump();
+    await tester.pumpAndSettle();
+    expect(find.text('Reserved 5 dozen'), findsOneWidget);
+    expect(find.text('Reserved 3 cake'), findsOneWidget);
+    expect(find.text('Reserved 1 box'), findsOneWidget);
+    expect(find.textContaining('To cook'), findsNothing);
+    expect(find.textContaining('Missing '), findsNothing);
+
+    // Delivering everything clears the overview.
+    for (final line in lines) {
+      await h.repo.deliverLine(
+        line.id,
+        quantityMilli: line.qtyOrderedMilli,
+        fulfilledOn: DateTime(2026, 12, 21),
+      );
+    }
+    h.state.bump();
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Nothing left to cook, add or deliver for open orders.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Reserved '), findsNothing);
+    expect(find.textContaining('To cook'), findsNothing);
+    expect(find.textContaining('Missing '), findsNothing);
+    expect(find.text('Fudge brownies'), findsOneWidget);
+  });
+
   testWidgets('creating, reserving, delivering and closing an order updates reports',
       (tester) async {
     final h = await createHarness();

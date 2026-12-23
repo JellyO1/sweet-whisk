@@ -65,6 +65,59 @@ class StockItem {
   int get availableMilli => stockQtyMilli - allocatedMilli;
 }
 
+/// Open-order demand for one stock item, split into what is still missing from
+/// inventory, what can be cooked from available dough on hand, and what is
+/// already reserved as cooked but not yet delivered.
+class StockNeed {
+  const StockNeed({
+    required this.itemId,
+    required this.itemName,
+    required this.category,
+    required this.unitLabel,
+    required this.allowsFraction,
+    required this.neededMilli,
+    required this.reservedMilli,
+    required this.onHandMilli,
+  });
+
+  final int itemId;
+  final String itemName;
+  final ItemCategory category;
+  final String unitLabel;
+  final bool allowsFraction;
+
+  /// Undelivered quantity across all open orders.
+  final int neededMilli;
+
+  /// Cooked quantity reserved for open orders and not yet delivered.
+  final int reservedMilli;
+
+  /// Quantity currently on hand, including reserved stock.
+  final int onHandMilli;
+
+  /// Undelivered quantity not yet reserved for its order lines.
+  int get unreservedMilli {
+    final value = neededMilli - reservedMilli;
+    return value > 0 ? value : 0;
+  }
+
+  /// Unreserved demand beyond stock on hand, so the dough is still missing
+  /// from inventory and has to be made or added.
+  int get missingMilli {
+    final missing = neededMilli - onHandMilli;
+    return missing > 0 ? missing : 0;
+  }
+
+  /// Unreserved demand covered by available dough on hand that still has to be
+  /// cooked (and then reserved) for open orders.
+  int get toCookMilli {
+    final unreserved = unreservedMilli;
+    final available = onHandMilli - reservedMilli;
+    if (unreserved <= 0 || available <= 0) return 0;
+    return unreserved < available ? unreserved : available;
+  }
+}
+
 class StockItemDraft {
   const StockItemDraft({
     required this.name,

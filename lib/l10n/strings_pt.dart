@@ -86,6 +86,17 @@ const Map<String, String> stringsPt = {
   'inventory.show_archived': 'Mostrar arquivados ({count})',
   'inventory.hide_archived': 'Ocultar arquivados',
   'inventory.stock_overview': '{items} · Valor em stock {value}',
+  'inventory.needs_title': 'Necessidades das encomendas',
+  'inventory.needs_count.one': '1 artigo com necessidades em aberto',
+  'inventory.needs_count.other': '{count} artigos com necessidades em aberto',
+  'inventory.needs_none':
+      'Nada por cozinhar, adicionar ou entregar para encomendas abertas.',
+  'inventory.needs_close': 'Fechar necessidades das encomendas',
+  'inventory.needs_show': 'Mostrar necessidades das encomendas',
+  'inventory.needs_meta': 'Necessário {needed} · Reservado {reserved}',
+  'inventory.needs_missing': 'Em falta {qty}',
+  'inventory.needs_cook': 'Por cozinhar {qty}',
+  'inventory.needs_reserved': 'Reservado {qty}',
 
   // Item form and detail
   'item.new_title': 'Novo artigo',

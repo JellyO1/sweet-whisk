@@ -573,6 +573,269 @@ void main() {
     });
   });
 
+  group('open order stock needs', () {
+    test('splits open demand into missing, to-cook and reserved', () async {
+      final env = await createEnv();
+      final repo = env.repo;
+      final cookies = await addItem(env, name: 'Chocolate chip cookies');
+      final cake = await addItem(
+        env,
+        name: 'Fudge cake',
+        category: ItemCategory.cake,
+        unit: 'cake',
+      );
+      await addItem(env, name: 'Fudge brownies', unit: 'box');
+      final batter = await addItem(
+        env,
+        name: 'Vanilla batter',
+        category: ItemCategory.batter,
+        unit: 'litre',
+        allowsFraction: true,
+        defaultPriceCents: null,
+      );
+      await addStock(env, cookies, 5000, 5000);
+      await addStock(env, cake, 5000, 10000);
+      await addStock(env, 3, 2000, 2000);
+      await addStock(env, batter, 1500, 900);
+
+      // Open demand: cookies 8000, cake 4000, batter 2000.
+      final order1 = await createOrder(
+        env,
+        lines: [
+          OrderLineDraft(
+            itemId: cookies,
+            quantityMilli: 4000,
+            unitPriceCents: 1200,
+          ),
+          OrderLineDraft(
+            itemId: cake,
+            quantityMilli: 1000,
+            unitPriceCents: 2800,
+          ),
+        ],
+      );
+      final order2 = await createOrder(
+        env,
+        lines: [
+          OrderLineDraft(
+            itemId: cookies,
+            quantityMilli: 4000,
+            unitPriceCents: 1200,
+          ),
+        ],
+      );
+      final order3 = await createOrder(
+        env,
+        lines: [
+          OrderLineDraft(
+            itemId: cake,
+            quantityMilli: 3000,
+            unitPriceCents: 2800,
+          ),
+        ],
+      );
+      final order4 = await createOrder(
+        env,
+        lines: [
+          OrderLineDraft(
+            itemId: batter,
+            quantityMilli: 2000,
+            unitPriceCents: 800,
+          ),
+        ],
+      );
+      // Closed order for brownies leaves no open demand.
+      final closed = await createOrder(
+        env,
+        lines: const [
+          OrderLineDraft(itemId: 3, quantityMilli: 1000, unitPriceCents: 1500),
+        ],
+      );
+      final closedLine = (await repo.getOrderDetail(closed)).lines.single;
+      await repo.deliverLine(
+        closedLine.id,
+        quantityMilli: 1000,
+        fulfilledOn: DateTime(2026, 12, 21),
+      );
+      await repo.closeOrder(closed);
+
+      // Cancelled demand is ignored.
+      final cancelled = await createOrder(
+        env,
+        lines: [
+          OrderLineDraft(
+            itemId: cookies,
+            quantityMilli: 10000,
+            unitPriceCents: 1200,
+          ),
+        ],
+      );
+      await repo.cancelOrder(cancelled);
+
+      // Reservations mark cooked stock awaiting delivery; free stock on hand
+      // remains dough to cook, and anything above stock is missing.
+      final line1 = (await repo.getOrderDetail(order1)).lines;
+      await repo.setLineAllocation(line1[0].id, 4000);
+      await repo.setLineAllocation(line1[1].id, 1000);
+      final line2 = (await repo.getOrderDetail(order2)).lines.single;
+      await repo.setLineAllocation(line2.id, 1000);
+      final line3 = (await repo.getOrderDetail(order3)).lines.single;
+      await repo.setLineAllocation(line3.id, 1000);
+
+      var needs = await repo.listStockNeeds();
+      expect(needs.map((n) => n.itemId), [cookies, cake, batter]);
+      // Cookies: 5 dozen are reserved (cooked, awaiting delivery), no dough is
+      // free to cook, and the remaining 3 dozen are missing from inventory.
+      expect(needs[0].neededMilli, 8000);
+      expect(needs[0].reservedMilli, 5000);
+      expect(needs[0].onHandMilli, 5000);
+      expect(needs[0].unreservedMilli, 3000);
+      expect(needs[0].missingMilli, 3000);
+      expect(needs[0].toCookMilli, 0);
+      expect(needs[0].unitLabel, 'dozen');
+      expect(needs[0].allowsFraction, isFalse);
+      // Cake: 2 are reserved, 2 can be cooked from available dough, none
+      // missing.
+      expect(needs[1].neededMilli, 4000);
+      expect(needs[1].reservedMilli, 2000);
+      expect(needs[1].unreservedMilli, 2000);
+      expect(needs[1].missingMilli, 0);
+      expect(needs[1].toCookMilli, 2000);
+      // Batter: nothing reserved, 1.5 litre can be cooked and 0.5 litre is
+      // missing.
+      expect(needs[2].neededMilli, 2000);
+      expect(needs[2].reservedMilli, 0);
+      expect(needs[2].unreservedMilli, 2000);
+      expect(needs[2].missingMilli, 500);
+      expect(needs[2].toCookMilli, 1500);
+      expect(needs[2].allowsFraction, isTrue);
+
+      // Adding stock clears the missing quantity and adds dough to cook.
+      await addStock(env, cookies, 3000, 3000);
+      needs = await repo.listStockNeeds();
+      var cookieNeed = needs.firstWhere((n) => n.itemId == cookies);
+      expect(cookieNeed.missingMilli, 0);
+      expect(cookieNeed.toCookMilli, 3000);
+      expect(cookieNeed.reservedMilli, 5000);
+
+      // Reserving all 8 dozen cookies leaves them cooked and awaiting delivery.
+      await repo.setLineAllocation(line2.id, 4000);
+      needs = await repo.listStockNeeds();
+      cookieNeed = needs.firstWhere((n) => n.itemId == cookies);
+      expect(cookieNeed.toCookMilli, 0);
+      expect(cookieNeed.missingMilli, 0);
+      expect(cookieNeed.reservedMilli, 8000);
+
+      // Cancelling the unreserved cake order leaves only its reserved, cooked
+      // quantity.
+      await repo.cancelOrder(order3);
+      needs = await repo.listStockNeeds();
+      final cakeNeed = needs.firstWhere((n) => n.itemId == cake);
+      expect(cakeNeed.neededMilli, 1000);
+      expect(cakeNeed.reservedMilli, 1000);
+      expect(cakeNeed.toCookMilli, 0);
+      expect(cakeNeed.missingMilli, 0);
+
+      // Batter now tracks cooking, reserved cooked stock and missing stock.
+      final batterLine = (await repo.getOrderDetail(order4)).lines.single;
+      await repo.setLineAllocation(batterLine.id, 1000);
+      needs = await repo.listStockNeeds();
+      var batterNeed = needs.firstWhere((n) => n.itemId == batter);
+      expect(batterNeed.neededMilli, 2000);
+      expect(batterNeed.reservedMilli, 1000);
+      expect(batterNeed.unreservedMilli, 1000);
+      expect(batterNeed.missingMilli, 500);
+      expect(batterNeed.toCookMilli, 500);
+
+      await addStock(env, batter, 500, 300);
+      needs = await repo.listStockNeeds();
+      batterNeed = needs.firstWhere((n) => n.itemId == batter);
+      expect(batterNeed.missingMilli, 0);
+      expect(batterNeed.toCookMilli, 1000);
+      expect(batterNeed.reservedMilli, 1000);
+
+      await repo.setLineAllocation(batterLine.id, 2000);
+      needs = await repo.listStockNeeds();
+      batterNeed = needs.firstWhere((n) => n.itemId == batter);
+      expect(batterNeed.toCookMilli, 0);
+      expect(batterNeed.reservedMilli, 2000);
+
+      // Delivering all of the batter removes it; reserved cooked items for
+      // other orders still await delivery.
+      await repo.deliverLine(
+        batterLine.id,
+        quantityMilli: 2000,
+        fulfilledOn: DateTime(2026, 12, 21),
+      );
+      needs = await repo.listStockNeeds();
+      expect(needs.map((n) => n.itemId), [cookies, cake]);
+      expect(needs.every((n) => n.reservedMilli == n.neededMilli), isTrue);
+    });
+
+    test(
+      'tracks cooked reserved stock until delivery and clears delivered orders',
+      () async {
+        final env = await createEnv();
+        final repo = env.repo;
+        final item = await addItem(env);
+        expect(await repo.listStockNeeds(), isEmpty);
+
+        await addStock(env, item, 4000, 4000);
+        final order = await createOrder(
+          env,
+          lines: const [
+            OrderLineDraft(
+              itemId: 1,
+              quantityMilli: 4000,
+              unitPriceCents: 1200,
+            ),
+          ],
+        );
+        // Stock is available as dough ready to cook for the open order.
+        var needs = await repo.listStockNeeds();
+        expect(needs.single.missingMilli, 0);
+        expect(needs.single.toCookMilli, 4000);
+        expect(needs.single.reservedMilli, 0);
+
+        // Reserving records it as cooked and awaiting delivery.
+        final line = (await repo.getOrderDetail(order)).lines.single;
+        await repo.setLineAllocation(line.id, 4000);
+        needs = await repo.listStockNeeds();
+        expect(needs.single.toCookMilli, 0);
+        expect(needs.single.reservedMilli, 4000);
+
+        // Delivering consumes reserved cooked stock and clears the item only
+        // once nothing remains undelivered.
+        await repo.deliverLine(
+          line.id,
+          quantityMilli: 1000,
+          fulfilledOn: DateTime(2026, 12, 21),
+        );
+        needs = await repo.listStockNeeds();
+        expect(needs.single.neededMilli, 3000);
+        expect(needs.single.reservedMilli, 3000);
+        expect(needs.single.toCookMilli, 0);
+
+        await repo.deliverLine(
+          line.id,
+          quantityMilli: 3000,
+          fulfilledOn: DateTime(2026, 12, 21),
+        );
+        expect(await repo.listStockNeeds(), isEmpty);
+
+        // Undoing the last delivery restores demand and stock; the consumed
+        // reservation is not re-created, so stock is dough to cook again.
+        await repo.undoLastFulfillment(order);
+        needs = await repo.listStockNeeds();
+        expect(needs.single.neededMilli, 3000);
+        expect(needs.single.reservedMilli, 0);
+        expect(needs.single.onHandMilli, 3000);
+        expect(needs.single.missingMilli, 0);
+        expect(needs.single.toCookMilli, 3000);
+      },
+    );
+  });
+
   group('stock corrections and archiving', () {
     test('count corrections adjust quantity and value without changing profit', () async {
       final env = await createEnv();

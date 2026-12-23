@@ -69,6 +69,37 @@ class ShopRepository {
     return item;
   }
 
+  /// Open-order items still awaiting stock, cooking or delivery, with how much
+  /// of the remaining demand falls into each bucket. Closed and cancelled
+  /// orders and fully delivered items are ignored.
+  Future<List<StockNeed>> listStockNeeds() async {
+    final rows = await db.rawQuery(
+      'SELECT i.id, i.name, i.category, i.unit_label, i.allows_fraction, '
+      'i.stock_qty_milli, '
+      'SUM(ol.qty_ordered_milli - ol.qty_fulfilled_milli) AS needed_milli, '
+      'SUM(ol.qty_allocated_milli) AS reserved_milli '
+      'FROM items i JOIN order_lines ol ON ol.item_id = i.id '
+      "JOIN orders o ON o.id = ol.order_id AND o.status = 'open' "
+      'GROUP BY i.id '
+      'HAVING SUM(ol.qty_ordered_milli - ol.qty_fulfilled_milli) > 0 '
+      'ORDER BY i.name COLLATE NOCASE ASC, i.id ASC',
+    );
+    return rows
+        .map(
+          (row) => StockNeed(
+            itemId: row['id'] as int,
+            itemName: row['name'] as String,
+            category: ItemCategory.fromCode(row['category'] as String),
+            unitLabel: row['unit_label'] as String,
+            allowsFraction: (row['allows_fraction'] as int) == 1,
+            neededMilli: row['needed_milli'] as int,
+            reservedMilli: row['reserved_milli'] as int,
+            onHandMilli: row['stock_qty_milli'] as int,
+          ),
+        )
+        .toList();
+  }
+
   Future<StockItem?> _loadItem(DatabaseExecutor ex, int id) async {
     final rows = await ex.rawQuery(
       'SELECT i.*, $_itemAllocatedExpr AS allocated_milli FROM items i '
