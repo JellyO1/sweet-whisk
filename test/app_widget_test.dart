@@ -20,6 +20,11 @@ Finder _inSheet(Finder matching) =>
 Finder _textFieldWithLabel(String label) =>
     find.widgetWithText(TextFormField, label);
 
+String _fieldText(WidgetTester tester, String label) {
+  final field = tester.widget<TextFormField>(_textFieldWithLabel(label).first);
+  return field.controller?.text ?? '';
+}
+
 Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
@@ -276,6 +281,202 @@ void main() {
     final item = await h.repo.getItem(itemId);
     expect(item.stockQtyMilli, 0);
     expect(item.stockValueCents, 0);
+  });
+
+  testWidgets('add stock stepper increments, floors and keeps typed entry', (
+    tester,
+  ) async {
+    final h = await createHarness();
+    final itemId = await h.repo.createItem(
+      const StockItemDraft(
+        name: 'Fudge brownies',
+        category: ItemCategory.cookie,
+        unitLabel: 'box',
+        allowsFraction: false,
+        defaultPriceCents: 1500,
+      ),
+    );
+    await pumpApp(tester, h);
+    await _tapTab(tester, 'Inventory');
+    await tester.tap(find.text('Fudge brownies'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add stock'));
+    await tester.pumpAndSettle();
+
+    IconButton stepButton(IconData icon) => tester.widget<IconButton>(
+      find.ancestor(
+        of: _inSheet(find.byIcon(icon)),
+        matching: find.byType(IconButton),
+      ),
+    );
+
+    expect(_fieldText(tester, 'Quantity added'), '');
+    expect(stepButton(Icons.remove_rounded).onPressed, isNull);
+
+    await tester.tap(_inSheet(find.byIcon(Icons.add_rounded)));
+    await tester.pump();
+    expect(_fieldText(tester, 'Quantity added'), '1');
+    expect(stepButton(Icons.remove_rounded).onPressed, isNull);
+
+    await tester.tap(_inSheet(find.byIcon(Icons.add_rounded)));
+    await tester.pump();
+    expect(_fieldText(tester, 'Quantity added'), '2');
+    expect(stepButton(Icons.remove_rounded).onPressed, isNotNull);
+
+    await tester.tap(_inSheet(find.byIcon(Icons.remove_rounded)));
+    await tester.pump();
+    expect(_fieldText(tester, 'Quantity added'), '1');
+
+    // Typing a larger batch still works and is saved as entered.
+    await tester.enterText(
+      _inSheet(_textFieldWithLabel('Quantity added')),
+      '3',
+    );
+    await tester.enterText(
+      _inSheet(_textFieldWithLabel('Total cost')),
+      '12,00',
+    );
+    await tester.tap(_inSheet(find.widgetWithText(FilledButton, 'Add stock')));
+    await tester.pumpAndSettle();
+
+    final item = await h.repo.getItem(itemId);
+    expect(item.stockQtyMilli, 3000);
+    expect(item.stockValueCents, 1200);
+  });
+
+  testWidgets('fractional stepper uses tenths and the locale separator', (
+    tester,
+  ) async {
+    final h = await createHarness(language: 'pt_PT');
+    await h.repo.createItem(
+      const StockItemDraft(
+        name: 'Limonada',
+        category: ItemCategory.other,
+        unitLabel: 'litro',
+        unitPluralLabel: 'litros',
+        allowsFraction: true,
+      ),
+    );
+    await pumpApp(tester, h);
+    await _tapTab(tester, 'Inventário');
+    await tester.tap(find.text('Limonada'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Adicionar stock'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(_inSheet(find.byIcon(Icons.add_rounded)));
+    await tester.pump();
+    expect(_fieldText(tester, 'Quantidade adicionada'), '1');
+
+    await tester.tap(_inSheet(find.byIcon(Icons.add_rounded)));
+    await tester.pump();
+    expect(_fieldText(tester, 'Quantidade adicionada'), '1,1');
+
+    await tester.enterText(
+      _inSheet(_textFieldWithLabel('Quantidade adicionada')),
+      '0,1',
+    );
+    await tester.pump();
+    final minus = tester.widget<IconButton>(
+      find.ancestor(
+        of: _inSheet(find.byIcon(Icons.remove_rounded)),
+        matching: find.byType(IconButton),
+      ),
+    );
+    expect(minus.onPressed, isNull);
+  });
+
+  testWidgets('correct stock stepper stops at reserved and previews change', (
+    tester,
+  ) async {
+    final h = await createHarness();
+    final itemId = await h.repo.createItem(
+      const StockItemDraft(
+        name: 'Fudge brownies',
+        category: ItemCategory.cookie,
+        unitLabel: 'box',
+        unitPluralLabel: 'boxes',
+        allowsFraction: false,
+        defaultPriceCents: 1500,
+      ),
+    );
+    await h.repo.addStock(
+      itemId,
+      quantityMilli: 4000,
+      totalCostCents: 2000,
+      addedOn: DateTime(2026, 12, 18),
+    );
+    final orderId = await h.repo.createOrder(
+      OrderDraft(
+        dueDate: DateTime(2026, 12, 24),
+        customerName: 'Maria',
+        lines: [
+          OrderLineDraft(
+            itemId: itemId,
+            quantityMilli: 3000,
+            unitPriceCents: 1500,
+          ),
+        ],
+      ),
+    );
+    final order = await h.repo.getOrderDetail(orderId);
+    await h.repo.setLineAllocation(order.lines.single.id, 2000);
+    h.state.bump();
+    await pumpApp(tester, h);
+    await _tapTab(tester, 'Inventory');
+    await tester.tap(find.text('Fudge brownies').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Correct stock'));
+    await tester.pumpAndSettle();
+
+    IconButton stepButton(IconData icon) => tester.widget<IconButton>(
+      find.ancestor(
+        of: _inSheet(find.byIcon(icon)),
+        matching: find.byType(IconButton),
+      ),
+    );
+
+    expect(_fieldText(tester, 'Actual quantity'), '4');
+    expect(_inSheet(find.textContaining('Stock change:')), findsNothing);
+
+    await tester.tap(_inSheet(find.byIcon(Icons.remove_rounded)));
+    await tester.pump();
+    expect(_fieldText(tester, 'Actual quantity'), '3');
+    expect(
+      _inSheet(find.text('Stock change: −1 box · −€5.00')),
+      findsOneWidget,
+    );
+
+    await tester.tap(_inSheet(find.byIcon(Icons.remove_rounded)));
+    await tester.pump();
+    expect(_fieldText(tester, 'Actual quantity'), '2');
+    expect(
+      _inSheet(find.text('Stock change: −2 boxes · −€10.00')),
+      findsOneWidget,
+    );
+    expect(stepButton(Icons.remove_rounded).onPressed, isNull);
+
+    await tester.tap(_inSheet(find.byIcon(Icons.add_rounded)));
+    await tester.pump();
+    expect(_fieldText(tester, 'Actual quantity'), '3');
+    expect(stepButton(Icons.remove_rounded).onPressed, isNotNull);
+  });
+
+  testWidgets('stock steppers fit a small phone with larger text', (
+    tester,
+  ) async {
+    final h = await createHarness(seed: true);
+    await pumpApp(tester, h, size: const Size(360, 780), textScale: 1.2);
+    await _tapTab(tester, 'Inventory');
+    await _tapVisible(tester, find.text('Chocolate chip cookies').last);
+
+    await _tapVisible(tester, find.text('Add stock'));
+    expect(tester.takeException(), isNull);
+    await tester.tap(_inSheet(find.byIcon(Icons.close_rounded)));
+    await tester.pumpAndSettle();
+
+    await _tapVisible(tester, find.text('Correct stock'));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('bottom sheets hug their content and stay bottom-anchored', (
