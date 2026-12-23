@@ -70,6 +70,23 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+/// Real SQLite writes finish after the first frame; keep pumping until the
+/// navigation transition/result they trigger is actually on screen.
+Future<void> _pumpUntilFound(
+  WidgetTester tester,
+  Finder finder, {
+  int attempts = 100,
+}) async {
+  for (var i = 0; i < attempts; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    if (finder.evaluate().isNotEmpty) {
+      await tester.pumpAndSettle();
+      return;
+    }
+  }
+  fail('Timed out waiting for $finder');
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -127,7 +144,8 @@ void main() {
         await tester.tap(find.text('Cake'));
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(FilledButton, 'New item'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await _pumpUntilFound(tester, find.byType(NavigationBar));
 
         expect(find.text('Integration smoke cookies'), findsOneWidget);
         final items = await repo.listItems();
