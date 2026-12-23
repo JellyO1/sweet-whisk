@@ -184,6 +184,16 @@ fvm flutter test
 
 Tests use in-memory SQLite (`sqflite_common_ffi`, no-isolate mode) and fake device services for contacts, sharing, file picking and external links.
 
+### On-device smoke test
+
+With an Android emulator or test device connected:
+
+```bash
+fvm flutter test integration_test/app_smoke_test.dart -d emulator-5554
+```
+
+The integration test runs the app with real SQLite and platform plugins against a temporary database file: it creates a stock item through the UI, checks the Settings updater screen against a static fake update source, verifies the auto-check toggle persists, then reopens the database and confirms the item is still there. It builds and installs a debug APK, so run it on an emulator/test device rather than a phone holding a release-signed install with real data (uninstall or use a different device if Android refuses the signature change). Android's package installer and Play Protect dialogs are outside `integration_test` and remain part of the manual release smoke check. The same test runs on request from GitHub Actions via `gh workflow run android-integration.yml`.
+
 ---
 
 ## Building for Android

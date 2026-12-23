@@ -12,6 +12,7 @@ Sweet Whisk is a local-first Flutter bakery stock/order app (English + pt-PT, SQ
   - Focused: `fvm flutter test test/repository_test.dart`, or `fvm flutter test test/app_widget_test.dart --plain-name 'inventory overview'`
 - `fvm flutter analyze --no-fatal-infos` — plain `analyze` currently exits 1 only on repo-wide `deprecated_member_use` infos from Flutter 3.50's `package:flutter/material.dart`; this flag still catches real errors/warnings.
 - Screenshot set: `fvm flutter test tool/screenshot_single_cookies_test.dart --update-goldens` regenerates `docs/screenshots/single-cookies/`.
+- Device smoke: `fvm flutter test integration_test/app_smoke_test.dart -d <android-device-id>` (debug APK; can't install over the release-signed build; manual CI run via `gh workflow run android-integration.yml`).
 - Format only files you changed. Running `dart format lib test` with the current Dart formatter rewrites many untouched files.
 - Android release builds require JDK 17–24 (JDK 21 is documented in README; JDK 25 breaks the Gradle wrapper).
 
@@ -25,6 +26,7 @@ Sweet Whisk is a local-first Flutter bakery stock/order app (English + pt-PT, SQ
 - Domain semantics: stock on hand is ready/frozen cookie dough that still needs cooking; reserved means cooked but not yet delivered (delivery consumes stock). `StockNeed` / `listStockNeeds()` / the Inventory `Open order needs` card partition open-order demand into Missing, To cook, and Reserved — keep those meanings and tests aligned.
 - In-app updates are Android-only: `GithubUpdateService` reads the public GitHub release (assets `SweetWhisk-android.apk` and `.sha256`), `AppState` owns the update state machine, `UpdatesSection` is the Settings UI, and the installer goes through `DeviceServices` → `MainActivity` MethodChannel `com.sweetwhisk.sweet_whisk/updater`. Tests use `FakeUpdateService` / `FakeDeviceServices`.
 - Releases: pushing a `vX.Y.Z` tag runs `.github/workflows/android-release.yml`; tag must match `pubspec.yaml` version name. Signing uses `android/key.properties` locally or the four `ANDROID_*` Actions secrets. Never commit keystores, `key.properties`, APKs or `sweet-whisk-backup-*.json`.
+- `integration_test/app_smoke_test.dart` uses real sqflite/package_info/updater channel with a temporary DB and a static fake `UpdateService`; it intentionally stops before native installer/Play Protect dialogs (Patrol or adb/UIAutomator would be needed to automate those).
 
 
 ## Localization and UI
