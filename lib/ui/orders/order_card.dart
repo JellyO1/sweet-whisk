@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/app_colors.dart';
 import '../../core/money.dart';
 import '../../core/ui_format.dart';
+import '../../core/units.dart';
 import '../../data/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
@@ -27,12 +28,13 @@ class OrderCard extends StatelessWidget {
         .take(2)
         .map(
           (line) =>
-              '${formatQuantity(line.remainingMilli, locale, allowsFraction: line.allowsFraction)} ${line.unitLabel} ${line.itemName}',
+              '${formatQuantityWithUnit(line.remainingMilli, locale, allowsFraction: line.allowsFraction, unitLabel: line.unitLabel, unitPluralLabel: line.unitPluralLabel)} ${line.itemName}',
         )
         .toList();
     var text = parts.join(' · ');
     if (remaining.length > 2) {
-      text = '$text +${remaining.length - 2}';
+      text =
+          '$text · ${l10n.tr('orders.more_items', {'count': remaining.length - 2})}';
     }
     return l10n.tr('orders.still_to_deliver', {'items': text});
   }
@@ -52,11 +54,10 @@ class OrderCard extends StatelessWidget {
     final display = (name != null && name.isNotEmpty)
         ? name
         : (contact != null && contact.isNotEmpty)
-            ? contact
-            : (handle != null && handle.isNotEmpty ? '@$handle' : null);
-    final extraHandle = handle != null &&
-            handle.isNotEmpty &&
-            display != '@$handle'
+        ? contact
+        : (handle != null && handle.isNotEmpty ? '@$handle' : null);
+    final extraHandle =
+        handle != null && handle.isNotEmpty && display != '@$handle'
         ? handle
         : null;
     final chips = <Widget>[
@@ -98,11 +99,7 @@ class OrderCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: chips,
-          ),
+          Wrap(spacing: 6, runSpacing: 6, children: chips),
           if (display != null) ...[
             const SizedBox(height: 10),
             Row(
@@ -177,7 +174,9 @@ class OrderCard extends StatelessWidget {
                   children: [
                     Text(
                       l10n.tr('totals.order_value'),
-                      style: theme.textTheme.bodySmall!.copyWith(fontSize: 11.5),
+                      style: theme.textTheme.bodySmall!.copyWith(
+                        fontSize: 11.5,
+                      ),
                     ),
                     Text(
                       formatMoney(summary.expectedOrderValueCents, locale),

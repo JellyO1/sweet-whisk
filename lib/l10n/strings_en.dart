@@ -105,9 +105,8 @@ const Map<String, String> stringsEn = {
   'item.name_hint': 'e.g. Chocolate chip cookies — dozen',
   'item.category': 'Category',
   'item.unit_label': 'Unit',
-  'item.unit_hint': 'e.g. dozen, cake, litre',
-  'item.unit_helper':
-      'Shown next to quantities, for example “12 pieces” or “0.5 litre”.',
+  'item.unit_hint': 'e.g. cookie, cake, litre',
+  'item.unit_helper': 'The unit name for one item, e.g. cookie, cake or litre.',
   'item.allows_fraction': 'Allow decimal quantities',
   'item.allows_fraction_helper':
       'For things measured by weight or volume, such as 0.5 litre.',
@@ -146,7 +145,7 @@ const Map<String, String> stringsEn = {
   'stock.correct_helper':
       'Enter the quantity you actually have. This fixes counting mistakes only and does not change profit.',
   'stock.correct_field': 'Actual quantity',
-  'stock.correct_reserved_hint': 'Reserved for open orders: {qty} {unit}.',
+  'stock.correct_reserved_hint': 'Reserved for open orders: {qty}.',
   'stock.correct_reason': 'Reason (optional)',
   'stock.correct_reason_hint': 'e.g. Count correction',
   'stock.corrected_snack': 'Stock count corrected.',
@@ -203,7 +202,7 @@ const Map<String, String> stringsEn = {
   'order.pick_item': 'Choose an item',
   'order.add_item_sheet_title': 'Add an item',
   'order.add_item_already': 'Added',
-  'order.add_item_stock': '{qty} {unit} on hand',
+  'order.add_item_stock': '{qty} on hand',
   'order.add_item_no_stock': 'No stock yet',
   'order.line_total': 'Line total',
   'order.remove_line': 'Remove item',
@@ -224,7 +223,7 @@ const Map<String, String> stringsEn = {
   'order.reserve_title': 'Reserve stock',
   'order.reserve_field': 'Reserved for this line',
   'order.reserve_helper':
-      'Remaining {remaining} {unit} · Reserved {reserved} {unit} · Available {available} {unit}',
+      'Remaining {remaining} · Reserved {reserved} · Available {available}',
   'order.reserve_max': 'Reserve maximum',
   'order.release_all': 'Release all',
   'order.save_reservation': 'Save reservation',
@@ -235,18 +234,18 @@ const Map<String, String> stringsEn = {
   'order.deliver_title': 'Record delivery',
   'order.deliver_field': 'Quantity delivered now',
   'order.deliver_helper':
-      'Can deliver up to {max} {unit} now. Reserved for this line: {reserved} {unit}.',
+      'Can deliver up to {max} now. Reserved for this line: {reserved}.',
   'order.deliver_all': 'Use maximum',
   'order.deliver_date': 'Delivery date',
   'order.delivered_snack': 'Delivery recorded.',
   'order.delivered_all_snack':
       'All items delivered. Close the order when you’re ready.',
-  'order.more_than_max': 'You can deliver at most {max} {unit} right now.',
+  'order.more_than_max': 'You can deliver at most {max} right now.',
   'order.no_stock_to_deliver': 'No stock available to deliver.',
   'order.undo_last': 'Undo last delivery',
   'order.undo_confirm_title': 'Undo the last delivery?',
   'order.undo_confirm_body':
-      '{qty} {unit} of {item} will go back into stock and the delivery will be removed.',
+      'This returns {qty} of {item} to stock and removes the delivery.',
   'order.undo_ok': 'Undo delivery',
   'order.undo_snack': 'Last delivery undone.',
   'order.close': 'Close order',
@@ -438,10 +437,9 @@ const Map<String, String> stringsEn = {
   'validation.invalid_price': 'Enter a valid price',
   'validation.invalid_instagram': 'Enter a valid Instagram handle',
   'validation.too_long': 'Too long',
-  'validation.deliver_max': 'You can deliver at most {max} {unit} right now.',
-  'validation.reserve_max': 'You can reserve at most {max} {unit}.',
-  'validation.correct_min':
-      'Must be at least {min} {unit} reserved for open orders.',
+  'validation.deliver_max': 'You can deliver at most {max} right now.',
+  'validation.reserve_max': 'You can reserve at most {max}.',
+  'validation.correct_min': 'Must be at least {min}.',
 
   // Business-rule errors
   'error.name_required': 'Enter a name for the item.',
@@ -499,4 +497,60 @@ const Map<String, String> stringsEn = {
   'error.update_install_failed':
       'Android could not open the update installer. Try again.',
   'error.update_not_supported': 'In-app updates are only available on Android.',
+
+  // v1.2 additions and updates
+  'item.unit_plural_label': 'Plural unit (optional)',
+  'item.unit_plural_hint': 'e.g. cookies, cakes, litres',
+  'item.unit_plural_helper':
+      'Used for quantities other than one. Leave blank to use the same word.',
+  'orders.more_items': '+{count} more',
+  'settings.reminders_section': 'Order reminders',
+  'settings.reminders_switch': 'Remind me about due orders',
+  'settings.reminders_body':
+      'Local notifications on this phone: at 18:00 the day before and at 08:00 on the due date for open orders with items still to deliver. No account or internet needed.',
+  'settings.reminders_day_before': 'Day before',
+  'settings.reminders_due_day': 'Due day',
+  'settings.reminders_enabled_snack': 'Order reminders on.',
+  'settings.reminders_disabled_snack': 'Order reminders off.',
+  'settings.reminders_denied':
+      'Notifications are blocked for Sweet Whisk. Allow them in the phone’s system settings to use reminders.',
+  'settings.reminders_failed':
+      'Could not update order reminders. Please try again.',
+  'reminders.channel_name': 'Order reminders',
+  'reminders.channel_description': 'Reminders for orders that are due',
+  'reminders.day_before_title': 'Order {number} is due tomorrow',
+  'reminders.due_day_title': 'Order {number} is due today',
+  'reminders.more': 'and {count} more',
+  'order.share_summary': 'Share summary',
+  'order.repeat': 'Repeat order',
+  'order.repeat_title': 'Repeat order',
+  'order.repeat_skipped.one':
+      '{count} archived item from the original order was left out.',
+  'order.repeat_skipped.other':
+      '{count} archived items from the original order were left out.',
+  'order.repeat_prices_note':
+      'Customer and items copied from order {number}. Prices come from that order and can be edited.',
+  'order.current_default_price': 'Current default price: {price}',
+  'order.previous_customer': 'Previous customer',
+  'order.previous_customer_title': 'Choose a previous customer',
+  'order.no_previous_customers': 'No previous customers yet.',
+  'order.last_order': 'Last order {number}',
+  'summary.title': 'Order summary',
+  'summary.customer': 'Customer',
+  'summary.total': 'Order total',
+  'summary.delivered_so_far': 'Delivered so far',
+  'summary.remaining': 'Remaining',
+  'summary.line_todo': 'To deliver: {qty}',
+  'summary.line_partial': '{delivered} delivered · {remaining} remaining',
+  'summary.line_done': 'Delivered',
+  'summary.final_delivered_note': 'Total for delivered items.',
+  'summary.thanks': 'Thank you for your order!',
+  'summary.language': 'Summary language',
+  'summary.include_notes': 'Include order notes',
+  'summary.share_pdf': 'Share PDF',
+  'summary.share_image': 'Share image',
+  'summary.ready': 'Order summary ready to share.',
+  'error.reminders_failed': 'Could not schedule order reminders.',
+  'summary.language_en': 'English',
+  'summary.language_pt': 'Português',
 };

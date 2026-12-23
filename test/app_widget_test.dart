@@ -252,9 +252,9 @@ void main() {
     await _tapTab(tester, 'Inventory');
     expect(find.text('Open order needs'), findsOneWidget);
     expect(find.text('3 items with open order needs'), findsOneWidget);
-    expect(find.text('Needed 5 dozen · Reserved 0'), findsOneWidget);
-    expect(find.text('Needed 3 cake · Reserved 0'), findsOneWidget);
-    expect(find.text('Needed 1 box · Reserved 0'), findsOneWidget);
+    expect(find.text('Needed 5 dozen · Reserved 0 dozen'), findsOneWidget);
+    expect(find.text('Needed 3 cake · Reserved 0 cake'), findsOneWidget);
+    expect(find.text('Needed 1 box · Reserved 0 box'), findsOneWidget);
     expect(find.text('Missing 2 dozen'), findsOneWidget);
     expect(find.text('To cook 3 dozen'), findsOneWidget);
     expect(find.text('Missing 2 cake'), findsOneWidget);
@@ -277,7 +277,7 @@ void main() {
     expect(find.text('Missing 2 dozen'), findsOneWidget);
 
     // A row opens the item detail screen.
-    await tester.tap(find.text('Needed 5 dozen · Reserved 0'));
+    await tester.tap(find.text('Needed 5 dozen · Reserved 0 dozen'));
     await tester.pumpAndSettle();
     expect(find.text('Stock value'), findsOneWidget);
     await _back(tester);
@@ -571,7 +571,7 @@ void main() {
     expect(sharedBackup.mimeType, 'application/json');
     final exported = jsonDecode(sharedBackup.content) as Map<String, dynamic>;
     expect(exported['format'], 'sweet-whisk-backup');
-    expect(exported['schemaVersion'], 1);
+    expect(exported['schemaVersion'], 2);
     expect((exported['data'] as Map<String, dynamic>)['items'], hasLength(6));
     expect(find.text('Backup ready. Choose where to save it.'), findsOneWidget);
     expect(await h.repo.getSetting('last_backup_at'), isNotNull);

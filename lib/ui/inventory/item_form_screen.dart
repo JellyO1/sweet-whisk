@@ -25,7 +25,9 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _unit;
+  late final TextEditingController _unitPlural;
   late final TextEditingController _price;
+  bool _priceInitialized = false;
   late ItemCategory _category;
   late bool _allowsFraction;
   bool _saving = false;
@@ -38,19 +40,36 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     final item = widget.item;
     _name = TextEditingController(text: item?.name ?? '');
     _unit = TextEditingController(text: item?.unitLabel ?? '');
-    _price = TextEditingController(
-      text: item?.defaultPriceCents == null
-          ? ''
-          : moneyToInput(item!.defaultPriceCents!),
+    _unitPlural = TextEditingController(
+      text: item != null && item.unitPluralLabel != item.unitLabel
+          ? item.unitPluralLabel
+          : '',
     );
+    _price = TextEditingController();
     _category = item?.category ?? ItemCategory.cookie;
     _allowsFraction = item?.allowsFraction ?? false;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_priceInitialized) {
+      _priceInitialized = true;
+      final price = widget.item?.defaultPriceCents;
+      if (price != null) {
+        _price.text = moneyToInput(
+          price,
+          decimalSeparator: decimalSeparatorForLocale(context.intlLocale),
+        );
+      }
+    }
   }
 
   @override
   void dispose() {
     _name.dispose();
     _unit.dispose();
+    _unitPlural.dispose();
     _price.dispose();
     super.dispose();
   }
@@ -65,6 +84,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       name: _name.text.trim(),
       category: _category,
       unitLabel: _unit.text.trim(),
+      unitPluralLabel: _unitPlural.text.trim(),
       allowsFraction: _allowsFraction,
       defaultPriceCents: price,
     );
@@ -93,6 +113,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final separator = decimalSeparatorForLocale(context.intlLocale);
     return Scaffold(
       appBar: detailAppBar(
         context,
@@ -108,7 +129,9 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
               child: FilledButton(
                 onPressed: _saving ? null : _save,
                 child: Text(
-                  l10n.tr(_isEditing ? 'common.save_changes' : 'inventory.add_item'),
+                  l10n.tr(
+                    _isEditing ? 'common.save_changes' : 'inventory.add_item',
+                  ),
                 ),
               ),
             ),
@@ -145,7 +168,10 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                   },
                 ),
                 const SizedBox(height: 20),
-                Text(l10n.tr('item.category'), style: theme.textTheme.titleSmall),
+                Text(
+                  l10n.tr('item.category'),
+                  style: theme.textTheme.titleSmall,
+                ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
@@ -184,13 +210,36 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                   },
                 ),
                 const SizedBox(height: 14),
+                TextFormField(
+                  controller: _unitPlural,
+                  textInputAction: TextInputAction.next,
+                  maxLength: 24,
+                  decoration: InputDecoration(
+                    labelText: l10n.tr('item.unit_plural_label'),
+                    hintText: l10n.tr('item.unit_plural_hint'),
+                    helperText: l10n.tr('item.unit_plural_helper'),
+                    helperMaxLines: 3,
+                    counterText: '',
+                    prefixIcon: const Icon(Icons.straighten_rounded),
+                  ),
+                  validator: (value) {
+                    if ((value?.trim().length ?? 0) > 24) {
+                      return l10n.tr('validation.too_long');
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 14),
                 AppCard(
                   padding: EdgeInsets.zero,
                   child: SwitchListTile(
                     value: _allowsFraction,
-                    onChanged: (value) => setState(() => _allowsFraction = value),
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    onChanged: (value) =>
+                        setState(() => _allowsFraction = value),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
                     title: Text(
                       l10n.tr('item.allows_fraction'),
                       style: theme.textTheme.titleSmall,
@@ -208,11 +257,13 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                 const SizedBox(height: 20),
                 TextFormField(
                   controller: _price,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
                     labelText: l10n.tr('item.default_price'),
-                    hintText: '0.00',
+                    hintText: '0${separator}00',
                     helperText: l10n.tr('item.default_price_helper'),
                     prefixIcon: const Icon(Icons.euro_rounded),
                   ),

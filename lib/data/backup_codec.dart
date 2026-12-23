@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../core/app_exception.dart';
+import '../core/app_settings.dart';
 import '../core/dates.dart';
 import '../core/money.dart';
 import 'app_database.dart';
@@ -20,7 +21,10 @@ class BackupCodec {
   BackupCodec._();
 
   static const String formatName = 'sweet-whisk-backup';
-  static const int formatVersion = 1;
+
+  /// Version 2 adds plural unit labels on items. Version 1 backups remain
+  /// accepted; missing plural labels fall back to the singular unit label.
+  static const int formatVersion = 2;
 
   static BackupBundle decodeAndValidate(String raw) {
     try {
@@ -36,8 +40,11 @@ class BackupCodec {
     if (raw.startsWith('\uFEFF')) raw = raw.substring(1);
     final root = jsonDecode(raw);
     if (root is! Map<String, dynamic>) _bad();
+    final version = root['schemaVersion'];
     if (root['format'] != formatName ||
-        root['schemaVersion'] != formatVersion) {
+        version is! int ||
+        version < 1 ||
+        version > formatVersion) {
       _bad();
     }
     final exportedAt = _parseTimestamp(root['exportedAt'])!;
@@ -51,14 +58,24 @@ class BackupCodec {
     for (final entry in AppDatabase.tableColumns.entries) {
       final list = data[entry.key];
       if (list is! List) _bad();
+      // Version 1 items had no plural label; fill it from the singular label.
+      final legacyItems = version == 1 && entry.key == 'items';
+      final allowedColumns = legacyItems
+          ? entry.value
+                .where((column) => column != 'unit_label_plural')
+                .toList()
+          : entry.value;
       final rows = <Map<String, Object?>>[];
       for (final rawRow in list) {
         if (rawRow is! Map<String, dynamic>) _bad();
-        if (rawRow.keys.any((key) => !entry.value.contains(key))) _bad();
+        if (rawRow.keys.any((key) => !allowedColumns.contains(key))) _bad();
         final row = <String, Object?>{};
-        for (final column in entry.value) {
+        for (final column in allowedColumns) {
           if (!rawRow.containsKey(column)) _bad();
           row[column] = rawRow[column];
+        }
+        if (legacyItems) {
+          row['unit_label_plural'] = row['unit_label'];
         }
         rows.add(row);
       }
@@ -87,6 +104,7 @@ class BackupCodec {
           ? row['category'] as String
           : _bad();
       final unit = _text(row, 'unit_label', nonEmpty: true);
+      _text(row, 'unit_label_plural', nonEmpty: true);
       final frac = _flag(row, 'allows_fraction');
       final defaultPrice = _optInt(row, 'default_price_cents', min: 0);
       final stockQty = _int(row, 'stock_qty_milli', min: 0);
@@ -129,7 +147,8 @@ class BackupCodec {
       _optText(row, 'contact_name');
       _optText(row, 'contact_phone');
       final instagram = _optText(row, 'instagram_handle');
-      if (instagram != null && !RegExp(r'^[A-Za-z0-9._]{1,30}$').hasMatch(instagram)) {
+      if (instagram != null &&
+          !RegExp(r'^[A-Za-z0-9._]{1,30}$').hasMatch(instagram)) {
         _bad();
       }
       _isoDate(row['due_date']);
@@ -264,18 +283,19 @@ class BackupCodec {
         valueOut += f.cost;
       }
       item.fulfilledCostCents = valueOut;
-      final expectedQty = item.additionsQtyMilli +
+      final expectedQty =
+          item.additionsQtyMilli +
           item.adjustmentsQtyMilli -
           item.fulfilledQtyMilli;
-      final expectedValue = item.additionsValueCents +
+      final expectedValue =
+          item.additionsValueCents +
           item.adjustmentsValueCents -
           item.fulfilledCostCents;
       if (expectedQty != item.stockQtyMilli) _bad();
       if (expectedValue != item.stockValueCents) _bad();
       if (item.activeAllocatedMilli > item.stockQtyMilli) _bad();
       if (item.archived &&
-          (item.stockQtyMilli != 0 ||
-              item.activeAllocatedMilli != 0)) {
+          (item.stockQtyMilli != 0 || item.activeAllocatedMilli != 0)) {
         _bad();
       }
     }
@@ -285,10 +305,23 @@ class BackupCodec {
       final key = _text(row, 'key', nonEmpty: true);
       final value = _text(row, 'value');
       if (!settingKeys.add(key)) _bad();
-      if (key == 'language' && !const ['system', 'en', 'pt_PT'].contains(value)) {
+      if (key == AppSettingsKeys.language &&
+          !const ['system', 'en', 'pt_PT'].contains(value)) {
         _bad();
       }
-      if (key == 'last_backup_at' && DateTime.tryParse(value) == null) _bad();
+      if (key == AppSettingsKeys.lastBackupAt &&
+          DateTime.tryParse(value) == null) {
+        _bad();
+      }
+      if (key == AppSettingsKeys.remindersEnabled &&
+          !const ['0', '1'].contains(value)) {
+        _bad();
+      }
+      if (key == AppSettingsKeys.reminderDayBeforeMinutes ||
+          key == AppSettingsKeys.reminderDueDayMinutes) {
+        final minutes = int.tryParse(value);
+        if (minutes == null || minutes < 0 || minutes > 23 * 60 + 59) _bad();
+      }
     }
   }
 
@@ -303,12 +336,7 @@ class BackupCodec {
     return value;
   }
 
-  static int _int(
-    Map<String, Object?> row,
-    String key, {
-    int? min,
-    int? max,
-  }) {
+  static int _int(Map<String, Object?> row, String key, {int? min, int? max}) {
     final value = row[key];
     if (value is! int) _bad();
     if (min != null && value < min) _bad();

@@ -7,6 +7,7 @@ import 'package:sweet_whisk/app.dart';
 import 'package:sweet_whisk/core/app_exception.dart';
 import 'package:sweet_whisk/data/app_database.dart';
 import 'package:sweet_whisk/data/shop_repository.dart';
+import 'package:sweet_whisk/reminders/order_reminder_service.dart';
 import 'package:sweet_whisk/services/device_services.dart';
 import 'package:sweet_whisk/state/app_state.dart';
 import 'package:sweet_whisk/updates/update_service.dart';
@@ -29,6 +30,20 @@ class SharedFile {
 
   final String fileName;
   final String content;
+  final String subject;
+  final String mimeType;
+}
+
+class SharedBinaryFile {
+  SharedBinaryFile({
+    required this.fileName,
+    required this.bytes,
+    required this.subject,
+    required this.mimeType,
+  });
+
+  final String fileName;
+  final Uint8List bytes;
   final String subject;
   final String mimeType;
 }
@@ -58,6 +73,7 @@ class FakeDeviceServices implements DeviceServices {
   int pickContactCalls = 0;
   int pickFileCalls = 0;
   final List<SharedFile> sharedFiles = [];
+  final List<SharedBinaryFile> sharedBinaryFiles = [];
   final List<String> openedUrls = [];
   final List<String> calledPhones = [];
 
@@ -87,6 +103,26 @@ class FakeDeviceServices implements DeviceServices {
       SharedFile(
         fileName: fileName,
         content: content,
+        subject: subject,
+        mimeType: mimeType,
+      ),
+    );
+  }
+
+  @override
+  Future<void> shareBinaryFile({
+    required String fileName,
+    required Uint8List bytes,
+    required String subject,
+    required String mimeType,
+  }) async {
+    if (throwOnShare) {
+      throw Exception('share failed');
+    }
+    sharedBinaryFiles.add(
+      SharedBinaryFile(
+        fileName: fileName,
+        bytes: bytes,
         subject: subject,
         mimeType: mimeType,
       ),
@@ -183,12 +219,71 @@ class FakeUpdateService implements UpdateService {
   }
 }
 
+class FakeOrderReminderService implements OrderReminderService {
+  bool permissionGranted = true;
+  bool throwOnRequestPermission = false;
+  bool throwOnReschedule = false;
+  int? initialOrderId;
+
+  int initializeCalls = 0;
+  int permissionRequests = 0;
+  int rescheduleCalls = 0;
+  int cancelAllCalls = 0;
+  List<int> lastOrderIds = const [];
+  List<OrderReminderNotification> lastNotifications = const [];
+  void Function(int orderId)? _onOrderTapped;
+
+  @override
+  Future<void> initialize({
+    required void Function(int orderId) onOrderTapped,
+  }) async {
+    initializeCalls++;
+    _onOrderTapped = onOrderTapped;
+    final launchOrder = initialOrderId;
+    if (launchOrder != null) onOrderTapped(launchOrder);
+  }
+
+  @override
+  Future<bool> requestPermission() async {
+    permissionRequests++;
+    if (throwOnRequestPermission) throw Exception('permission failed');
+    return permissionGranted;
+  }
+
+  @override
+  Future<void> reschedule({
+    required List<int> orderIds,
+    required List<OrderReminderNotification> notifications,
+  }) async {
+    rescheduleCalls++;
+    if (throwOnReschedule) throw Exception('reschedule failed');
+    lastOrderIds = List<int>.of(orderIds);
+    lastNotifications = List<OrderReminderNotification>.of(notifications);
+  }
+
+  @override
+  Future<void> cancelAll() async {
+    cancelAllCalls++;
+    lastOrderIds = const [];
+    lastNotifications = const [];
+  }
+
+  /// Simulates tapping a delivered reminder notification.
+  void simulateTap(int orderId) {
+    _onOrderTapped?.call(orderId);
+  }
+
+  @override
+  void dispose() {}
+}
+
 class TestHarness {
   TestHarness({
     required this.clock,
     required this.db,
     required this.repo,
     required this.device,
+    required this.reminders,
     required this.state,
   });
 
@@ -196,6 +291,7 @@ class TestHarness {
   final Database db;
   final ShopRepository repo;
   final FakeDeviceServices device;
+  final FakeOrderReminderService reminders;
   final AppState state;
 }
 
@@ -228,6 +324,7 @@ Future<TestHarness> createHarness({
   bool seed = false,
   FakeDeviceServices? device,
   UpdateService? updates,
+  FakeOrderReminderService? reminders,
   Map<String, String> settings = const {},
 }) async {
   final db = await AppDatabase.open(
@@ -238,19 +335,26 @@ Future<TestHarness> createHarness({
   final clock = TestClock(now ?? DateTime(2026, 12, 21, 10, 30));
   final repo = ShopRepository(db, clock: () => clock.now);
   final fake = device ?? FakeDeviceServices();
+  final fakeReminders = reminders ?? FakeOrderReminderService();
   if (language != 'system') {
     await repo.setSetting('language', language);
   }
   for (final entry in settings.entries) {
     await repo.setSetting(entry.key, entry.value);
   }
-  final state = AppState(repository: repo, device: fake, updates: updates);
+  final state = AppState(
+    repository: repo,
+    device: fake,
+    updates: updates,
+    reminders: fakeReminders,
+  );
   await state.init();
   final harness = TestHarness(
     clock: clock,
     db: db,
     repo: repo,
     device: fake,
+    reminders: fakeReminders,
     state: state,
   );
   addTearDown(db.close);

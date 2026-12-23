@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/app_colors.dart';
 import '../../core/money.dart';
 import '../../core/ui_format.dart';
+import '../../core/units.dart';
 import '../../data/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
@@ -152,6 +153,7 @@ class _AddStockSheetState extends State<_AddStockSheet> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final locale = context.intlLocale;
+    final separator = decimalSeparatorForLocale(locale);
     final item = widget.item;
     return AppSheet(
       title: l10n.tr('stock.add_title'),
@@ -164,11 +166,13 @@ class _AddStockSheetState extends State<_AddStockSheet> {
             TextFormField(
               controller: _qty,
               autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
                 labelText: l10n.tr('stock.quantity'),
-                hintText: item.allowsFraction ? '0.5' : '1',
+                hintText: item.allowsFraction ? '0${separator}5' : '1',
                 suffixText: item.unitLabel,
                 prefixIcon: const Icon(Icons.add_box_outlined),
               ),
@@ -191,11 +195,13 @@ class _AddStockSheetState extends State<_AddStockSheet> {
             const SizedBox(height: 14),
             TextFormField(
               controller: _cost,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
                 labelText: l10n.tr('stock.total_cost'),
-                hintText: '0.00',
+                hintText: '0${separator}00',
                 helperText: l10n.tr('stock.total_cost_helper'),
                 helperMaxLines: 3,
                 prefixIcon: const Icon(Icons.euro_rounded),
@@ -219,7 +225,10 @@ class _AddStockSheetState extends State<_AddStockSheet> {
               ),
               style: OutlinedButton.styleFrom(
                 alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 side: const BorderSide(color: AppColors.lineStrong),
               ),
             ),
@@ -262,20 +271,23 @@ class _CorrectStockSheet extends StatefulWidget {
 
 class _CorrectStockSheetState extends State<_CorrectStockSheet> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _qty;
+  final _qty = TextEditingController();
   final _reason = TextEditingController();
+  bool _qtyInitialized = false;
   bool _busy = false;
   String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    _qty = TextEditingController(
-      text: quantityToInput(
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_qtyInitialized) {
+      _qtyInitialized = true;
+      _qty.text = quantityToInput(
         widget.item.stockQtyMilli,
         allowsFraction: widget.item.allowsFraction,
-      ),
-    );
+        decimalSeparator: decimalSeparatorForLocale(context.intlLocale),
+      );
+    }
   }
 
   @override
@@ -340,7 +352,9 @@ class _CorrectStockSheetState extends State<_CorrectStockSheet> {
             TextFormField(
               controller: _qty,
               autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
                 labelText: l10n.tr('stock.correct_field'),
@@ -348,12 +362,13 @@ class _CorrectStockSheetState extends State<_CorrectStockSheet> {
                 prefixIcon: const Icon(Icons.fact_check_outlined),
                 helperText: item.allocatedMilli > 0
                     ? l10n.tr('stock.correct_reserved_hint', {
-                        'qty': formatQuantity(
+                        'qty': formatQuantityWithUnit(
                           item.allocatedMilli,
                           locale,
                           allowsFraction: item.allowsFraction,
+                          unitLabel: item.unitLabel,
+                          unitPluralLabel: item.unitPluralLabel,
                         ),
-                        'unit': item.unitLabel,
                       })
                     : null,
               ),
@@ -371,12 +386,13 @@ class _CorrectStockSheetState extends State<_CorrectStockSheet> {
                 }
                 if (qty < item.allocatedMilli) {
                   return l10n.tr('validation.correct_min', {
-                    'min': formatQuantity(
+                    'min': formatQuantityWithUnit(
                       item.allocatedMilli,
                       locale,
                       allowsFraction: item.allowsFraction,
+                      unitLabel: item.unitLabel,
+                      unitPluralLabel: item.unitPluralLabel,
                     ),
-                    'unit': item.unitLabel,
                   });
                 }
                 if (qty == item.stockQtyMilli) {

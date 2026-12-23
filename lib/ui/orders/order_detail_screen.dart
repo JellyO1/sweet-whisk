@@ -5,6 +5,7 @@ import '../../core/app_colors.dart';
 import '../../core/app_exception.dart';
 import '../../core/money.dart';
 import '../../core/ui_format.dart';
+import '../../core/units.dart';
 import '../../data/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
@@ -16,6 +17,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/status_chip.dart';
 import 'order_form_screen.dart';
 import 'order_sheets.dart';
+import 'order_summary_screen.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   const OrderDetailScreen({super.key, required this.orderId});
@@ -45,6 +47,22 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
+  Future<void> _shareSummary(OrderDetail detail) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OrderSummaryScreen(detail: detail),
+      ),
+    );
+  }
+
+  Future<void> _repeatOrder(OrderDetail detail) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OrderFormScreen(template: detail),
+      ),
+    );
+  }
+
   Future<void> _reserve(OrderLineView line) async {
     final result = await showReserveSheet(context, line);
     if (result == true && mounted) {
@@ -56,9 +74,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final qty = await showDeliverSheet(context, line);
     if (qty == null || !mounted) return;
     final allDelivered = detail.lines.every(
-      (l) => l.id == line.id
-          ? l.remainingMilli == qty
-          : l.remainingMilli == 0,
+      (l) => l.id == line.id ? l.remainingMilli == qty : l.remainingMilli == 0,
     );
     showAppSnack(
       context,
@@ -77,12 +93,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       context,
       title: l10n.tr('order.undo_confirm_title'),
       message: l10n.tr('order.undo_confirm_body', {
-        'qty': formatQuantity(
+        'qty': formatQuantityWithUnit(
           last.quantityMilli,
           locale,
           allowsFraction: last.allowsFraction,
+          unitLabel: last.unitLabel,
+          unitPluralLabel: last.unitPluralLabel,
         ),
-        'unit': last.unitLabel,
         'item': last.itemName,
       }),
       confirmLabel: l10n.tr('order.undo_ok'),
@@ -103,7 +120,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
   }
 
-  Future<void> _closeOrder(OrderDetail detail, {required bool withRemainder}) async {
+  Future<void> _closeOrder(
+    OrderDetail detail, {
+    required bool withRemainder,
+  }) async {
     final l10n = context.l10n;
     final confirmed = await showConfirmDialog(
       context,
@@ -155,18 +175,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Future<void> _openInstagram(String handle) async {
-    final opened = await context
-        .read<AppState>()
-        .device
-        .openExternalUrl('https://www.instagram.com/$handle/');
+    final opened = await context.read<AppState>().device.openExternalUrl(
+      'https://www.instagram.com/$handle/',
+    );
     if (!opened && mounted) {
       showErrorSnack(context, const AppException('open_link_failed'));
     }
   }
 
   Future<void> _callPhone(String phone) async {
-    final opened =
-        await context.read<AppState>().device.openPhone(phone);
+    final opened = await context.read<AppState>().device.openPhone(phone);
     if (!opened && mounted) {
       showErrorSnack(context, const AppException('open_link_failed'));
     }
@@ -191,6 +209,41 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   tooltip: l10n.tr('order.edit_title'),
                   onPressed: () => _edit(detail),
                   icon: const Icon(Icons.edit_outlined),
+                ),
+              if (detail != null)
+                PopupMenuButton<String>(
+                  tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+                  icon: const Icon(Icons.more_horiz_rounded),
+                  color: AppColors.ivory,
+                  surfaceTintColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: const BorderSide(color: AppColors.line),
+                  ),
+                  onSelected: (value) {
+                    if (value == 'summary') {
+                      _shareSummary(detail);
+                    } else if (value == 'repeat') {
+                      _repeatOrder(detail);
+                    }
+                  },
+                  itemBuilder: (menuContext) => [
+                    if (detail.order.status != OrderStatus.cancelled)
+                      PopupMenuItem(
+                        value: 'summary',
+                        child: _OrderMenuRow(
+                          icon: Icons.ios_share_rounded,
+                          label: l10n.tr('order.share_summary'),
+                        ),
+                      ),
+                    PopupMenuItem(
+                      value: 'repeat',
+                      child: _OrderMenuRow(
+                        icon: Icons.replay_rounded,
+                        label: l10n.tr('order.repeat'),
+                      ),
+                    ),
+                  ],
                 ),
             ],
           ),
@@ -300,12 +353,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                             : order.contactPhone!.trim(),
                         trailingSubtitle:
                             (order.contactName ?? '').trim().isNotEmpty
-                                ? order.contactPhone?.trim()
-                                : null,
+                            ? order.contactPhone?.trim()
+                            : null,
                         onTap: (order.contactPhone ?? '').trim().isNotEmpty
                             ? () => _callPhone(order.contactPhone!.trim())
                             : null,
-                        trailingIcon: (order.contactPhone ?? '').trim().isNotEmpty
+                        trailingIcon:
+                            (order.contactPhone ?? '').trim().isNotEmpty
                             ? Icons.phone_outlined
                             : null,
                       ),
@@ -404,9 +458,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 padding: const EdgeInsets.fromLTRB(2, 24, 2, 10),
               ),
               if (detail.lines.isEmpty)
-                AppCard(
-                  child: Text(l10n.tr('totals.no_items')),
-                )
+                AppCard(child: Text(l10n.tr('totals.no_items')))
               else
                 for (var i = 0; i < detail.lines.length; i++) ...[
                   if (i > 0) const SizedBox(height: 10),
@@ -427,14 +479,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   padding: EdgeInsets.symmetric(vertical: 4),
                   child: Column(
                     children: [
-                      for (var i = 0;
-                          i < detail.fulfillments.length;
-                          i++) ...[
+                      for (var i = 0; i < detail.fulfillments.length; i++) ...[
                         if (i > 0)
                           const Divider(height: 1, indent: 14, endIndent: 14),
                         _FulfillmentRow(
-                          fulfillment:
-                              detail.fulfillments[detail.fulfillments.length - 1 - i],
+                          fulfillment: detail
+                              .fulfillments[detail.fulfillments.length - 1 - i],
                         ),
                       ],
                     ],
@@ -583,7 +633,11 @@ class _HeaderInfoRow extends StatelessWidget {
 }
 
 class _BannerLine extends StatelessWidget {
-  const _BannerLine({required this.icon, required this.color, required this.text});
+  const _BannerLine({
+    required this.icon,
+    required this.color,
+    required this.text,
+  });
 
   final IconData icon;
   final Color color;
@@ -599,10 +653,10 @@ class _BannerLine extends StatelessWidget {
           child: Text(
             text,
             style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
+              color: color,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
           ),
         ),
       ],
@@ -631,8 +685,8 @@ class _OrderLineCard extends StatelessWidget {
     final remainingColor = line.remainingMilli > 0
         ? (isOpen ? AppColors.terracotta : AppColors.muted)
         : AppColors.mutedLight;
-    final canReserve = line.qtyAllocatedMilli > 0 ||
-        line.maxReservableAllocationMilli > 0;
+    final canReserve =
+        line.qtyAllocatedMilli > 0 || line.maxReservableAllocationMilli > 0;
     final canDeliver = line.maxDeliverableMilli > 0;
 
     return AppCard(
@@ -880,10 +934,12 @@ class _FulfillmentRow extends StatelessWidget {
     final l10n = context.l10n;
     final locale = context.intlLocale;
     final theme = Theme.of(context);
-    final qty = formatQuantity(
+    final qty = formatQuantityWithUnit(
       fulfillment.quantityMilli,
       locale,
       allowsFraction: fulfillment.allowsFraction,
+      unitLabel: fulfillment.unitLabel,
+      unitPluralLabel: fulfillment.unitPluralLabel,
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
@@ -908,7 +964,7 @@ class _FulfillmentRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$qty ${fulfillment.unitLabel} · ${fulfillment.itemName}',
+                  '$qty · ${fulfillment.itemName}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall,
@@ -947,7 +1003,8 @@ class _OrderTotalsCard extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final order = detail.order;
-    final openWithRemaining = order.status == OrderStatus.open && detail.hasRemaining;
+    final openWithRemaining =
+        order.status == OrderStatus.open && detail.hasRemaining;
 
     if (openWithRemaining) {
       final projected = detail.projectedProfitCents;
@@ -956,8 +1013,8 @@ class _OrderTotalsCard extends StatelessWidget {
       final heroColor = projected == null
           ? AppColors.muted
           : projected < 0
-              ? AppColors.terracotta
-              : AppColors.sageDark;
+          ? AppColors.terracotta
+          : AppColors.sageDark;
       final String caption;
       if (projected == null) {
         caption = l10n.tr('totals.estimate_unavailable');
@@ -1008,8 +1065,8 @@ class _OrderTotalsCard extends StatelessWidget {
                       'estimated': context.money(remainingCost ?? 0),
                     })
                   : (totalCost != null && remainingCost != null
-                      ? l10n.tr('totals.estimate_caption')
-                      : null),
+                        ? l10n.tr('totals.estimate_caption')
+                        : null),
             ),
             if (detail.hasAnyFulfillment) ...[
               const Padding(
@@ -1077,6 +1134,30 @@ class _OrderTotalsCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _OrderMenuRow extends StatelessWidget {
+  const _OrderMenuRow({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 19, color: AppColors.cocoa),
+        const SizedBox(width: 9),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+            color: AppColors.cocoa,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 }

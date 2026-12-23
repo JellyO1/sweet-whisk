@@ -13,7 +13,7 @@ import 'models.dart';
 /// transaction so stock, reservations, fulfilments and orders never diverge.
 class ShopRepository {
   ShopRepository(this.db, {DateTime Function()? clock})
-      : _clock = clock ?? DateTime.now;
+    : _clock = clock ?? DateTime.now;
 
   final Database db;
   final DateTime Function() _clock;
@@ -33,7 +33,8 @@ class ShopRepository {
       'SELECT ol.id, ol.order_id, ol.item_id, ol.position, '
       'ol.qty_ordered_milli, ol.qty_allocated_milli, ol.qty_fulfilled_milli, '
       'ol.unit_price_cents, i.name AS item_name, i.category AS item_category, '
-      'i.unit_label, i.allows_fraction, i.archived_at AS item_archived_at, '
+      'i.unit_label, i.unit_label_plural, i.allows_fraction, '
+      'i.archived_at AS item_archived_at, '
       'i.stock_qty_milli AS item_stock_qty_milli, '
       'i.stock_value_cents AS item_stock_value_cents, '
       '(SELECT COALESCE(SUM(f.sale_cents), 0) FROM fulfillments f '
@@ -74,8 +75,8 @@ class ShopRepository {
   /// orders and fully delivered items are ignored.
   Future<List<StockNeed>> listStockNeeds() async {
     final rows = await db.rawQuery(
-      'SELECT i.id, i.name, i.category, i.unit_label, i.allows_fraction, '
-      'i.stock_qty_milli, '
+      'SELECT i.id, i.name, i.category, i.unit_label, '
+      'i.unit_label_plural, i.allows_fraction, i.stock_qty_milli, '
       'SUM(ol.qty_ordered_milli - ol.qty_fulfilled_milli) AS needed_milli, '
       'SUM(ol.qty_allocated_milli) AS reserved_milli '
       'FROM items i JOIN order_lines ol ON ol.item_id = i.id '
@@ -91,6 +92,7 @@ class ShopRepository {
             itemName: row['name'] as String,
             category: ItemCategory.fromCode(row['category'] as String),
             unitLabel: row['unit_label'] as String,
+            unitPluralLabel: row['unit_label_plural'] as String,
             allowsFraction: (row['allows_fraction'] as int) == 1,
             neededMilli: row['needed_milli'] as int,
             reservedMilli: row['reserved_milli'] as int,
@@ -116,6 +118,7 @@ class ShopRepository {
       name: row['name'] as String,
       category: ItemCategory.fromCode(row['category'] as String),
       unitLabel: row['unit_label'] as String,
+      unitPluralLabel: row['unit_label_plural'] as String,
       allowsFraction: (row['allows_fraction'] as int) == 1,
       defaultPriceCents: row['default_price_cents'] as int?,
       stockQtyMilli: row['stock_qty_milli'] as int,
@@ -173,7 +176,8 @@ class ShopRepository {
           quantityDeltaMilli: row['quantity_milli'] as int,
           valueDeltaCents: row['total_cost_cents'] as int,
           occurredOn: isoDateToDateTime(row['added_on'] as String),
-          createdAt: tryParseUtcTimestamp(row['created_at'] as String) ??
+          createdAt:
+              tryParseUtcTimestamp(row['created_at'] as String) ??
               DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
           note: row['note'] as String?,
         ),
@@ -186,7 +190,8 @@ class ShopRepository {
       whereArgs: [itemId],
     );
     for (final row in adjustments) {
-      final createdAt = tryParseUtcTimestamp(row['created_at'] as String) ??
+      final createdAt =
+          tryParseUtcTimestamp(row['created_at'] as String) ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
       movements.add(
         ItemMovement(
@@ -216,7 +221,8 @@ class ShopRepository {
           quantityDeltaMilli: -(row['quantity_milli'] as int),
           valueDeltaCents: -(row['cost_cents'] as int),
           occurredOn: isoDateToDateTime(row['fulfilled_on'] as String),
-          createdAt: tryParseUtcTimestamp(row['created_at'] as String) ??
+          createdAt:
+              tryParseUtcTimestamp(row['created_at'] as String) ??
               DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
           orderId: row['order_id'] as int,
         ),
@@ -245,6 +251,7 @@ class ShopRepository {
         'name': clean.name,
         'category': clean.category.name,
         'unit_label': clean.unitLabel,
+        'unit_label_plural': clean.unitPluralLabel,
         'allows_fraction': clean.allowsFraction ? 1 : 0,
         'default_price_cents': clean.defaultPriceCents,
         'stock_qty_milli': 0,
@@ -262,13 +269,16 @@ class ShopRepository {
       final current = await _loadItem(txn, id);
       if (current == null) throw const AppException('item_not_found');
       if (!clean.allowsFraction) {
-        final fractionalLine = Sqflite.firstIntValue(await txn.rawQuery(
-              'SELECT COUNT(*) FROM order_lines WHERE item_id = ? AND ('
-              'qty_ordered_milli % 1000 != 0 OR '
-              'qty_allocated_milli % 1000 != 0 OR '
-              'qty_fulfilled_milli % 1000 != 0)',
-              [id],
-            )) ??
+        final fractionalLine =
+            Sqflite.firstIntValue(
+              await txn.rawQuery(
+                'SELECT COUNT(*) FROM order_lines WHERE item_id = ? AND ('
+                'qty_ordered_milli % 1000 != 0 OR '
+                'qty_allocated_milli % 1000 != 0 OR '
+                'qty_fulfilled_milli % 1000 != 0)',
+                [id],
+              ),
+            ) ??
             0;
         if (current.stockQtyMilli % kMilli != 0 || fractionalLine > 0) {
           throw const AppException('fraction_required');
@@ -280,6 +290,7 @@ class ShopRepository {
           'name': clean.name,
           'category': clean.category.name,
           'unit_label': clean.unitLabel,
+          'unit_label_plural': clean.unitPluralLabel,
           'allows_fraction': clean.allowsFraction ? 1 : 0,
           'default_price_cents': clean.defaultPriceCents,
           'updated_at': utcNowIso(_clock()),
@@ -301,12 +312,15 @@ class ShopRepository {
         if (item.allocatedMilli > 0) {
           throw const AppException('item_has_allocations');
         }
-        final openLines = Sqflite.firstIntValue(await txn.rawQuery(
-              'SELECT COUNT(*) FROM order_lines ol '
-              'JOIN orders o ON o.id = ol.order_id '
-              "WHERE ol.item_id = ? AND o.status = 'open'",
-              [id],
-            )) ??
+        final openLines =
+            Sqflite.firstIntValue(
+              await txn.rawQuery(
+                'SELECT COUNT(*) FROM order_lines ol '
+                'JOIN orders o ON o.id = ol.order_id '
+                "WHERE ol.item_id = ? AND o.status = 'open'",
+                [id],
+              ),
+            ) ??
             0;
         if (openLines > 0) throw const AppException('item_has_open_orders');
       }
@@ -383,8 +397,10 @@ class ShopRepository {
       }
       final newValue = newQuantityMilli == 0 || item.stockQtyMilli == 0
           ? 0
-          : roundDiv(item.stockValueCents * newQuantityMilli,
-              item.stockQtyMilli);
+          : roundDiv(
+              item.stockValueCents * newQuantityMilli,
+              item.stockQtyMilli,
+            );
       final now = _clock();
       await txn.update(
         'items',
@@ -409,10 +425,13 @@ class ShopRepository {
   StockItemDraft _cleanItemDraft(StockItemDraft draft) {
     final name = draft.name.trim();
     final unit = draft.unitLabel.trim();
+    final rawPlural = draft.unitPluralLabel?.trim() ?? '';
     if (name.isEmpty) throw const AppException('name_required');
     if (unit.isEmpty) throw const AppException('unit_required');
     if (name.length > 80) throw const AppException('text_too_long');
     if (unit.length > 24) throw const AppException('text_too_long');
+    if (rawPlural.length > 24) throw const AppException('text_too_long');
+    final unitPlural = rawPlural.isEmpty ? unit : rawPlural;
     final price = draft.defaultPriceCents;
     if (price != null && price < 0) {
       throw const AppException('invalid_price');
@@ -421,6 +440,7 @@ class ShopRepository {
       name: name,
       category: draft.category,
       unitLabel: unit,
+      unitPluralLabel: unitPlural,
       allowsFraction: draft.allowsFraction,
       defaultPriceCents: price,
     );
@@ -472,10 +492,13 @@ class ShopRepository {
         where: 'id = ?',
         whereArgs: [orderId],
       );
-      final fulfilledCount = Sqflite.firstIntValue(await txn.rawQuery(
-            'SELECT COUNT(*) FROM fulfillments WHERE order_id = ?',
-            [orderId],
-          )) ??
+      final fulfilledCount =
+          Sqflite.firstIntValue(
+            await txn.rawQuery(
+              'SELECT COUNT(*) FROM fulfillments WHERE order_id = ?',
+              [orderId],
+            ),
+          ) ??
           0;
       if (fulfilledCount == 0) {
         // No delivery has been recorded, so lines can be edited. Existing
@@ -497,8 +520,9 @@ class ShopRepository {
           if (existing != null) {
             final existingId = existing['id'] as int;
             final oldAllocated = existing['qty_allocated_milli'] as int;
-            final carriedAllocation =
-                oldAllocated < line.quantityMilli ? oldAllocated : line.quantityMilli;
+            final carriedAllocation = oldAllocated < line.quantityMilli
+                ? oldAllocated
+                : line.quantityMilli;
             await txn.update(
               'order_lines',
               {
@@ -628,8 +652,9 @@ class ShopRepository {
         takeMilli: quantityMilli,
         totalMilli: item.stockQtyMilli,
       );
-      final consumedAllocation =
-          quantityMilli < allocated ? quantityMilli : allocated;
+      final consumedAllocation = quantityMilli < allocated
+          ? quantityMilli
+          : allocated;
       final now = _clock();
       final nowIso = utcNowIso(now);
 
@@ -708,7 +733,11 @@ class ShopRepository {
         'WHERE id = ?',
         [qty, lineId],
       );
-      await txn.delete('fulfillments', where: 'id = ?', whereArgs: [fulfillmentId]);
+      await txn.delete(
+        'fulfillments',
+        where: 'id = ?',
+        whereArgs: [fulfillmentId],
+      );
       await txn.update(
         'orders',
         {'updated_at': nowIso},
@@ -752,10 +781,13 @@ class ShopRepository {
       if (order.status != OrderStatus.open) {
         throw const AppException('order_not_open');
       }
-      final fulfillments = Sqflite.firstIntValue(await txn.rawQuery(
-            'SELECT COUNT(*) FROM fulfillments WHERE order_id = ?',
-            [orderId],
-          )) ??
+      final fulfillments =
+          Sqflite.firstIntValue(
+            await txn.rawQuery(
+              'SELECT COUNT(*) FROM fulfillments WHERE order_id = ?',
+              [orderId],
+            ),
+          ) ??
           0;
       if (fulfillments > 0) {
         throw const AppException('cannot_cancel_fulfilled');
@@ -785,11 +817,7 @@ class ShopRepository {
     if (order == null) throw const AppException('order_not_found');
     final lines = await _linesForOrder(db, orderId);
     final fulfillments = await _fulfillmentsForOrder(db, orderId);
-    return OrderDetail(
-      order: order,
-      lines: lines,
-      fulfillments: fulfillments,
-    );
+    return OrderDetail(order: order, lines: lines, fulfillments: fulfillments);
   }
 
   Future<List<OrderSummary>> listOrderSummaries({
@@ -857,12 +885,10 @@ class ShopRepository {
         if (byDue != 0) return byDue;
         return a.order.id.compareTo(b.order.id);
       }
-      final aDate = a.order.closedAt ??
-          a.order.cancelledAt ??
-          a.order.updatedAt;
-      final bDate = b.order.closedAt ??
-          b.order.cancelledAt ??
-          b.order.updatedAt;
+      final aDate =
+          a.order.closedAt ?? a.order.cancelledAt ?? a.order.updatedAt;
+      final bDate =
+          b.order.closedAt ?? b.order.cancelledAt ?? b.order.updatedAt;
       final byDate = bDate.compareTo(aDate);
       if (byDate != 0) return byDate;
       return b.order.id.compareTo(a.order.id);
@@ -928,6 +954,7 @@ class ShopRepository {
       itemName: row['item_name'] as String,
       itemCategory: ItemCategory.fromCode(row['item_category'] as String),
       unitLabel: row['unit_label'] as String,
+      unitPluralLabel: row['unit_label_plural'] as String,
       allowsFraction: (row['allows_fraction'] as int) == 1,
       itemArchived: row['item_archived_at'] != null,
       qtyOrderedMilli: row['qty_ordered_milli'] as int,
@@ -949,7 +976,8 @@ class ShopRepository {
     final rows = await ex.rawQuery(
       'SELECT f.id, f.order_id, f.order_line_id, f.quantity_milli, '
       'f.sale_cents, f.cost_cents, f.fulfilled_on, f.created_at, '
-      'ol.item_id, i.name AS item_name, i.unit_label, i.allows_fraction '
+      'ol.item_id, i.name AS item_name, i.unit_label, '
+      'i.unit_label_plural, i.allows_fraction '
       'FROM fulfillments f JOIN order_lines ol ON ol.id = f.order_line_id '
       'JOIN items i ON i.id = ol.item_id '
       'WHERE f.order_id = ? ORDER BY f.id ASC',
@@ -964,12 +992,14 @@ class ShopRepository {
             itemId: row['item_id'] as int,
             itemName: row['item_name'] as String,
             unitLabel: row['unit_label'] as String,
+            unitPluralLabel: row['unit_label_plural'] as String,
             allowsFraction: (row['allows_fraction'] as int) == 1,
             quantityMilli: row['quantity_milli'] as int,
             saleCents: row['sale_cents'] as int,
             costCents: row['cost_cents'] as int,
             fulfilledOn: isoDateToDateTime(row['fulfilled_on'] as String),
-            createdAt: tryParseUtcTimestamp(row['created_at'] as String) ??
+            createdAt:
+                tryParseUtcTimestamp(row['created_at'] as String) ??
                 DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
           ),
         )
@@ -1054,6 +1084,47 @@ class ShopRepository {
     return trimmed;
   }
 
+  /// Distinct customer snapshots from recent orders, newest first, for
+  /// reusing a regular customer's details on a new order.
+  Future<List<CustomerSnapshot>> listRecentCustomers({int limit = 30}) async {
+    final rows = await db.query('orders', orderBy: 'updated_at DESC, id DESC');
+    final seen = <String>{};
+    final customers = <CustomerSnapshot>[];
+    for (final row in rows) {
+      final order = _orderFromRow(row);
+      final name = order.customerName?.trim();
+      final contactName = order.contactName?.trim();
+      final phone = order.contactPhone?.trim();
+      final handle = order.instagramHandle?.trim();
+      final contactId = order.contactId?.trim();
+      final hasName = (name ?? '').isNotEmpty;
+      final hasContactName = (contactName ?? '').isNotEmpty;
+      final hasPhone = (phone ?? '').isNotEmpty;
+      final hasHandle = (handle ?? '').isNotEmpty;
+      if (!hasName && !hasContactName && !hasPhone && !hasHandle) continue;
+      final key = (contactId ?? '').isNotEmpty
+          ? 'c:${contactId!.toLowerCase()}'
+          : hasHandle
+          ? 'i:${handle!.toLowerCase()}'
+          : hasPhone
+          ? 'p:$phone'
+          : 'n:${(name ?? contactName)!.toLowerCase()}';
+      if (!seen.add(key)) continue;
+      customers.add(
+        CustomerSnapshot(
+          customerName: hasName ? name : null,
+          contactId: (contactId ?? '').isEmpty ? null : contactId,
+          contactName: hasContactName ? contactName : null,
+          contactPhone: hasPhone ? phone : null,
+          instagramHandle: hasHandle ? handle : null,
+          lastOrderId: order.id,
+        ),
+      );
+      if (customers.length >= limit) break;
+    }
+    return customers;
+  }
+
   // -------------------------------------------------------------------------
   // Reports
   // -------------------------------------------------------------------------
@@ -1073,11 +1144,13 @@ class ShopRepository {
     final itemRows = await db.rawQuery(
       'SELECT ol.item_id AS item_id, i.name AS item_name, '
       'i.category AS item_category, i.unit_label AS unit_label, '
+      'i.unit_label_plural AS unit_label_plural, '
       'SUM(f.sale_cents) AS sales, SUM(f.cost_cents) AS cost '
       'FROM fulfillments f JOIN order_lines ol ON ol.id = f.order_line_id '
       'JOIN items i ON i.id = ol.item_id '
       'WHERE f.fulfilled_on >= ? AND f.fulfilled_on < ? '
-      'GROUP BY ol.item_id, i.name, i.category, i.unit_label '
+      'GROUP BY ol.item_id, i.name, i.category, i.unit_label, '
+      'i.unit_label_plural '
       'ORDER BY sales DESC, i.name COLLATE NOCASE ASC',
       [from, to],
     );
@@ -1092,6 +1165,7 @@ class ShopRepository {
               itemName: row['item_name'] as String,
               category: ItemCategory.fromCode(row['item_category'] as String),
               unitLabel: row['unit_label'] as String,
+              unitPluralLabel: row['unit_label_plural'] as String,
               salesCents: row['sales'] as int,
               costCents: row['cost'] as int,
             ),
@@ -1134,11 +1208,10 @@ class ShopRepository {
   }
 
   Future<void> setSetting(String key, String value) async {
-    await db.insert(
-      'settings',
-      {'key': key, 'value': value},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   // -------------------------------------------------------------------------
@@ -1181,10 +1254,9 @@ class ShopRepository {
         for (final table in AppDatabase.tablesInRestoreOrder) {
           final columns = AppDatabase.tableColumns[table]!;
           for (final row in bundle.tables[table]!) {
-            await txn.insert(
-              table,
-              {for (final column in columns) column: row[column]},
-            );
+            await txn.insert(table, {
+              for (final column in columns) column: row[column],
+            });
           }
         }
       });

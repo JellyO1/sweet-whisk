@@ -1,12 +1,13 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-/// Owns the SQLite file and schema. Version 1 is the initial schema; future
-/// versions add migration steps in [_migrate].
+/// Owns the SQLite file and schema. Version 1 was the initial schema;
+/// version 2 adds plural unit labels on items. Future versions add sequential
+/// migration steps in [_migrate].
 class AppDatabase {
   AppDatabase._();
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String fileName = 'sweet_whisk.db';
 
   /// Column order is shared by backup export/import and must stay stable.
@@ -16,6 +17,7 @@ class AppDatabase {
       'name',
       'category',
       'unit_label',
+      'unit_label_plural',
       'allows_fraction',
       'default_price_cents',
       'stock_qty_milli',
@@ -131,8 +133,15 @@ class AppDatabase {
     int oldVersion,
     int newVersion,
   ) async {
-    // Version 1 is the initial schema. Add sequential ALTER/CREATE steps here
-    // when the schema changes and keep AppDatabase.schemaVersion in sync.
+    if (oldVersion < 2) {
+      await db.execute(
+        "ALTER TABLE items ADD COLUMN unit_label_plural TEXT NOT NULL DEFAULT ''",
+      );
+      await db.execute(
+        "UPDATE items SET unit_label_plural = unit_label "
+        "WHERE unit_label_plural = ''",
+      );
+    }
   }
 
   static Future<void> _createSchema(Database db) async {
@@ -142,6 +151,7 @@ class AppDatabase {
         name TEXT NOT NULL,
         category TEXT NOT NULL,
         unit_label TEXT NOT NULL,
+        unit_label_plural TEXT NOT NULL,
         allows_fraction INTEGER NOT NULL DEFAULT 0 CHECK (allows_fraction IN (0, 1)),
         default_price_cents INTEGER CHECK (default_price_cents IS NULL OR default_price_cents >= 0),
         stock_qty_milli INTEGER NOT NULL DEFAULT 0 CHECK (stock_qty_milli >= 0),

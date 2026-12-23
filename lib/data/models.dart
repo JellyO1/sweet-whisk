@@ -8,9 +8,9 @@ enum ItemCategory {
   other;
 
   static ItemCategory fromCode(String code) => ItemCategory.values.firstWhere(
-        (c) => c.name == code,
-        orElse: () => ItemCategory.other,
-      );
+    (c) => c.name == code,
+    orElse: () => ItemCategory.other,
+  );
 }
 
 enum OrderStatus {
@@ -19,9 +19,9 @@ enum OrderStatus {
   cancelled;
 
   static OrderStatus fromCode(String code) => OrderStatus.values.firstWhere(
-        (s) => s.name == code,
-        orElse: () => OrderStatus.open,
-      );
+    (s) => s.name == code,
+    orElse: () => OrderStatus.open,
+  );
 }
 
 enum OrderFilter { all, active, partial, closed, cancelled }
@@ -36,6 +36,7 @@ class StockItem {
     required this.name,
     required this.category,
     required this.unitLabel,
+    required this.unitPluralLabel,
     required this.allowsFraction,
     required this.defaultPriceCents,
     required this.stockQtyMilli,
@@ -50,6 +51,7 @@ class StockItem {
   final String name;
   final ItemCategory category;
   final String unitLabel;
+  final String unitPluralLabel;
   final bool allowsFraction;
   final int? defaultPriceCents;
   final int stockQtyMilli;
@@ -74,6 +76,7 @@ class StockNeed {
     required this.itemName,
     required this.category,
     required this.unitLabel,
+    required this.unitPluralLabel,
     required this.allowsFraction,
     required this.neededMilli,
     required this.reservedMilli,
@@ -84,6 +87,7 @@ class StockNeed {
   final String itemName;
   final ItemCategory category;
   final String unitLabel;
+  final String unitPluralLabel;
   final bool allowsFraction;
 
   /// Undelivered quantity across all open orders.
@@ -123,6 +127,7 @@ class StockItemDraft {
     required this.name,
     required this.category,
     required this.unitLabel,
+    this.unitPluralLabel,
     required this.allowsFraction,
     this.defaultPriceCents,
   });
@@ -130,8 +135,45 @@ class StockItemDraft {
   final String name;
   final ItemCategory category;
   final String unitLabel;
+
+  /// Optional plural label used for quantities other than one. When null or
+  /// blank the singular [unitLabel] is used for every quantity.
+  final String? unitPluralLabel;
   final bool allowsFraction;
   final int? defaultPriceCents;
+}
+
+/// Customer details copied from a recent order for reuse on a new order.
+class CustomerSnapshot {
+  const CustomerSnapshot({
+    required this.customerName,
+    required this.contactId,
+    required this.contactName,
+    required this.contactPhone,
+    required this.instagramHandle,
+    required this.lastOrderId,
+  });
+
+  final String? customerName;
+  final String? contactId;
+  final String? contactName;
+  final String? contactPhone;
+  final String? instagramHandle;
+  final int lastOrderId;
+
+  String get displayName {
+    for (final value in [customerName, contactName]) {
+      final trimmed = value?.trim();
+      if (trimmed != null && trimmed.isNotEmpty) return trimmed;
+    }
+    final handle = instagramHandle?.trim();
+    if (handle != null && handle.isNotEmpty) return '@$handle';
+    final phone = contactPhone?.trim();
+    if (phone != null && phone.isNotEmpty) return phone;
+    return '';
+  }
+
+  bool get isEmpty => displayName.isEmpty;
 }
 
 class StockAddition {
@@ -260,13 +302,13 @@ class Order {
   }
 
   String get searchText => [
-        id.toString(),
-        displayNumber,
-        customerName ?? '',
-        contactName ?? '',
-        contactPhone ?? '',
-        instagramHandle ?? '',
-      ].join(' ').toLowerCase();
+    id.toString(),
+    displayNumber,
+    customerName ?? '',
+    contactName ?? '',
+    contactPhone ?? '',
+    instagramHandle ?? '',
+  ].join(' ').toLowerCase();
 }
 
 class OrderLineView {
@@ -278,6 +320,7 @@ class OrderLineView {
     required this.itemName,
     required this.itemCategory,
     required this.unitLabel,
+    required this.unitPluralLabel,
     required this.allowsFraction,
     required this.itemArchived,
     required this.qtyOrderedMilli,
@@ -298,6 +341,7 @@ class OrderLineView {
   final String itemName;
   final ItemCategory itemCategory;
   final String unitLabel;
+  final String unitPluralLabel;
   final bool allowsFraction;
   final bool itemArchived;
   final int qtyOrderedMilli;
@@ -336,16 +380,17 @@ class OrderLineView {
     return remainingMilli < usable ? remainingMilli : usable;
   }
 
-  int get remainingValueCents => lineAmountCents(unitPriceCents, remainingMilli);
+  int get remainingValueCents =>
+      lineAmountCents(unitPriceCents, remainingMilli);
   int get deliveredProfitCents => deliveredSaleCents - deliveredCostCents;
   double get progress =>
       qtyOrderedMilli == 0 ? 0 : qtyFulfilledMilli / qtyOrderedMilli;
 
   int? get estimatedRemainingCostCents => estimateCostCents(
-        qtyMilli: remainingMilli,
-        stockQtyMilli: itemStockQtyMilli,
-        stockValueCents: itemStockValueCents,
-      );
+    qtyMilli: remainingMilli,
+    stockQtyMilli: itemStockQtyMilli,
+    stockValueCents: itemStockValueCents,
+  );
 }
 
 class FulfillmentEvent {
@@ -356,6 +401,7 @@ class FulfillmentEvent {
     required this.itemId,
     required this.itemName,
     required this.unitLabel,
+    required this.unitPluralLabel,
     required this.allowsFraction,
     required this.quantityMilli,
     required this.saleCents,
@@ -370,6 +416,7 @@ class FulfillmentEvent {
   final int itemId;
   final String itemName;
   final String unitLabel;
+  final String unitPluralLabel;
   final bool allowsFraction;
   final int quantityMilli;
   final int saleCents;
@@ -516,6 +563,7 @@ class MonthlyItemReport {
     required this.itemName,
     required this.category,
     required this.unitLabel,
+    required this.unitPluralLabel,
     required this.salesCents,
     required this.costCents,
   });
@@ -524,6 +572,7 @@ class MonthlyItemReport {
   final String itemName;
   final ItemCategory category;
   final String unitLabel;
+  final String unitPluralLabel;
   final int salesCents;
   final int costCents;
 

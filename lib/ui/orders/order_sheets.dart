@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/app_colors.dart';
 import '../../core/money.dart';
 import '../../core/ui_format.dart';
+import '../../core/units.dart';
 import '../../data/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
@@ -11,19 +12,13 @@ import '../helpers.dart';
 import '../widgets/app_card.dart';
 
 Future<bool?> showReserveSheet(BuildContext context, OrderLineView line) {
-  return showAppSheet<bool>(
-    context,
-    builder: (_) => _ReserveSheet(line: line),
-  );
+  return showAppSheet<bool>(context, builder: (_) => _ReserveSheet(line: line));
 }
 
 /// Returns the delivered quantity in milli-units when successful, or null
 /// when the sheet was cancelled.
 Future<int?> showDeliverSheet(BuildContext context, OrderLineView line) {
-  return showAppSheet<int>(
-    context,
-    builder: (_) => _DeliverSheet(line: line),
-  );
+  return showAppSheet<int>(context, builder: (_) => _DeliverSheet(line: line));
 }
 
 class _OrderSheetActions extends StatelessWidget {
@@ -80,19 +75,22 @@ class _ReserveSheet extends StatefulWidget {
 
 class _ReserveSheetState extends State<_ReserveSheet> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _qty;
+  final _qty = TextEditingController();
+  bool _qtyInitialized = false;
   bool _busy = false;
   String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    _qty = TextEditingController(
-      text: quantityToInput(
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_qtyInitialized) {
+      _qtyInitialized = true;
+      _qty.text = quantityToInput(
         widget.line.qtyAllocatedMilli,
         allowsFraction: widget.line.allowsFraction,
-      ),
-    );
+        decimalSeparator: decimalSeparatorForLocale(context.intlLocale),
+      );
+    }
   }
 
   @override
@@ -105,6 +103,7 @@ class _ReserveSheetState extends State<_ReserveSheet> {
     _qty.text = quantityToInput(
       milli,
       allowsFraction: widget.line.allowsFraction,
+      decimalSeparator: decimalSeparatorForLocale(context.intlLocale),
     );
     _qty.selection = TextSelection.collapsed(offset: _qty.text.length);
     setState(() => _error = null);
@@ -145,20 +144,26 @@ class _ReserveSheetState extends State<_ReserveSheet> {
     final theme = Theme.of(context);
     final locale = context.intlLocale;
     final line = widget.line;
-    final remaining = formatQuantity(
+    final remaining = formatQuantityWithUnit(
       line.remainingMilli,
       locale,
       allowsFraction: line.allowsFraction,
+      unitLabel: line.unitLabel,
+      unitPluralLabel: line.unitPluralLabel,
     );
-    final reserved = formatQuantity(
+    final reserved = formatQuantityWithUnit(
       line.qtyAllocatedMilli,
       locale,
       allowsFraction: line.allowsFraction,
+      unitLabel: line.unitLabel,
+      unitPluralLabel: line.unitPluralLabel,
     );
-    final available = formatQuantity(
+    final available = formatQuantityWithUnit(
       line.itemAvailableMilli,
       locale,
       allowsFraction: line.allowsFraction,
+      unitLabel: line.unitLabel,
+      unitPluralLabel: line.unitPluralLabel,
     );
     return AppSheet(
       title: l10n.tr('order.reserve_title'),
@@ -177,7 +182,6 @@ class _ReserveSheetState extends State<_ReserveSheet> {
                   'remaining': remaining,
                   'reserved': reserved,
                   'available': available,
-                  'unit': line.unitLabel,
                 }),
                 style: theme.textTheme.bodySmall!.copyWith(
                   color: AppColors.cocoa,
@@ -190,7 +194,9 @@ class _ReserveSheetState extends State<_ReserveSheet> {
             TextFormField(
               controller: _qty,
               autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textInputAction: TextInputAction.done,
               onChanged: (_) => setState(() => _error = null),
               decoration: InputDecoration(
@@ -212,12 +218,13 @@ class _ReserveSheetState extends State<_ReserveSheet> {
                 }
                 if (target > line.maxReservableAllocationMilli) {
                   return l10n.tr('validation.reserve_max', {
-                    'max': formatQuantity(
+                    'max': formatQuantityWithUnit(
                       line.maxReservableAllocationMilli,
                       locale,
                       allowsFraction: line.allowsFraction,
+                      unitLabel: line.unitLabel,
+                      unitPluralLabel: line.unitPluralLabel,
                     ),
-                    'unit': line.unitLabel,
                   });
                 }
                 return null;
@@ -267,8 +274,9 @@ class _DeliverSheet extends StatefulWidget {
 
 class _DeliverSheetState extends State<_DeliverSheet> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _qty;
+  final _qty = TextEditingController();
   late DateTime _date;
+  bool _qtyInitialized = false;
   bool _busy = false;
   String? _error;
 
@@ -276,14 +284,21 @@ class _DeliverSheetState extends State<_DeliverSheet> {
   void initState() {
     super.initState();
     _date = context.read<AppState>().today;
-    _qty = TextEditingController(
-      text: widget.line.maxDeliverableMilli > 0
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_qtyInitialized) {
+      _qtyInitialized = true;
+      _qty.text = widget.line.maxDeliverableMilli > 0
           ? quantityToInput(
               widget.line.maxDeliverableMilli,
               allowsFraction: widget.line.allowsFraction,
+              decimalSeparator: decimalSeparatorForLocale(context.intlLocale),
             )
-          : '',
-    );
+          : '';
+    }
   }
 
   @override
@@ -345,15 +360,19 @@ class _DeliverSheetState extends State<_DeliverSheet> {
     final theme = Theme.of(context);
     final locale = context.intlLocale;
     final line = widget.line;
-    final maxText = formatQuantity(
+    final maxText = formatQuantityWithUnit(
       line.maxDeliverableMilli,
       locale,
       allowsFraction: line.allowsFraction,
+      unitLabel: line.unitLabel,
+      unitPluralLabel: line.unitPluralLabel,
     );
-    final reservedText = formatQuantity(
+    final reservedText = formatQuantityWithUnit(
       line.qtyAllocatedMilli,
       locale,
       allowsFraction: line.allowsFraction,
+      unitLabel: line.unitLabel,
+      unitPluralLabel: line.unitPluralLabel,
     );
     return AppSheet(
       title: l10n.tr('order.deliver_title'),
@@ -371,7 +390,6 @@ class _DeliverSheetState extends State<_DeliverSheet> {
                 l10n.tr('order.deliver_helper', {
                   'max': maxText,
                   'reserved': reservedText,
-                  'unit': line.unitLabel,
                 }),
                 style: theme.textTheme.bodySmall!.copyWith(
                   color: AppColors.cocoa,
@@ -384,7 +402,9 @@ class _DeliverSheetState extends State<_DeliverSheet> {
             TextFormField(
               controller: _qty,
               autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textInputAction: TextInputAction.done,
               onChanged: (_) => setState(() => _error = null),
               decoration: InputDecoration(
@@ -406,10 +426,7 @@ class _DeliverSheetState extends State<_DeliverSheet> {
                 }
                 if (qty <= 0) return l10n.tr('validation.quantity_positive');
                 if (qty > line.maxDeliverableMilli) {
-                  return l10n.tr('validation.deliver_max', {
-                    'max': maxText,
-                    'unit': line.unitLabel,
-                  });
+                  return l10n.tr('validation.deliver_max', {'max': maxText});
                 }
                 return null;
               },
@@ -424,6 +441,7 @@ class _DeliverSheetState extends State<_DeliverSheet> {
                         _qty.text = quantityToInput(
                           line.maxDeliverableMilli,
                           allowsFraction: line.allowsFraction,
+                          decimalSeparator: decimalSeparatorForLocale(locale),
                         );
                         _qty.selection = TextSelection.collapsed(
                           offset: _qty.text.length,
@@ -435,7 +453,10 @@ class _DeliverSheetState extends State<_DeliverSheet> {
               ),
             ),
             const SizedBox(height: 8),
-            Text(l10n.tr('order.deliver_date'), style: theme.textTheme.titleSmall),
+            Text(
+              l10n.tr('order.deliver_date'),
+              style: theme.textTheme.titleSmall,
+            ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _busy ? null : _pickDate,
@@ -446,7 +467,10 @@ class _DeliverSheetState extends State<_DeliverSheet> {
               ),
               style: OutlinedButton.styleFrom(
                 alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 side: const BorderSide(color: AppColors.lineStrong),
               ),
             ),

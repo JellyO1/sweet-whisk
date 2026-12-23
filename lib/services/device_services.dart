@@ -42,6 +42,15 @@ abstract class DeviceServices {
     required String mimeType,
   });
 
+  /// Shares binary content (such as a PDF or PNG order summary) through the
+  /// system share sheet.
+  Future<void> shareBinaryFile({
+    required String fileName,
+    required Uint8List bytes,
+    required String subject,
+    required String mimeType,
+  });
+
   Future<bool> openExternalUrl(String url);
 
   Future<bool> openPhone(String phone);
@@ -160,6 +169,32 @@ class PluginDeviceServices implements DeviceServices {
       final dir = await getTemporaryDirectory();
       final file = File(p.join(dir.path, fileName));
       await file.writeAsString(content, flush: true);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, name: fileName, mimeType: mimeType)],
+          subject: subject,
+          title: subject,
+          fileNameOverrides: [fileName],
+        ),
+      );
+    } on AppException {
+      rethrow;
+    } catch (_) {
+      throw const AppException('share_failed');
+    }
+  }
+
+  @override
+  Future<void> shareBinaryFile({
+    required String fileName,
+    required Uint8List bytes,
+    required String subject,
+    required String mimeType,
+  }) async {
+    try {
+      final dir = await getTemporaryDirectory();
+      final file = File(p.join(dir.path, fileName));
+      await file.writeAsBytes(bytes, flush: true);
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, name: fileName, mimeType: mimeType)],

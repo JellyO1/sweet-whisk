@@ -1,13 +1,17 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:sweet_whisk/core/app_exception.dart';
 import 'package:sweet_whisk/data/app_database.dart';
 import 'package:sweet_whisk/data/models.dart';
+import 'package:sweet_whisk/data/csv_exporter.dart';
 import 'package:sweet_whisk/data/shop_repository.dart';
+import 'package:sweet_whisk/l10n/app_localizations.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-Matcher throwsCode(String code) => throwsA(
-      isA<AppException>().having((e) => e.code, 'code', code),
-    );
+Matcher throwsCode(String code) =>
+    throwsA(isA<AppException>().having((e) => e.code, 'code', code));
 
 class TestClock {
   TestClock(this.now);
@@ -39,6 +43,7 @@ Future<int> addItem(
   String name = 'Chocolate chip cookies',
   ItemCategory category = ItemCategory.cookie,
   String unit = 'dozen',
+  String? unitPluralLabel,
   bool allowsFraction = false,
   int? defaultPriceCents = 1200,
 }) {
@@ -47,6 +52,7 @@ Future<int> addItem(
       name: name,
       category: category,
       unitLabel: unit,
+      unitPluralLabel: unitPluralLabel,
       allowsFraction: allowsFraction,
       defaultPriceCents: defaultPriceCents,
     ),
@@ -171,39 +177,46 @@ void main() {
       expect(item.stockValueCents, 625);
     });
 
-    test('weighted average updates for later deliveries without rewriting history', () async {
-      final env = await createEnv();
-      final repo = env.repo;
-      final itemId = await addItem(env);
-      await addStock(env, itemId, 1000, 1000); // €1 each
-      final orderId = await createOrder(
-        env,
-        lines: const [
-          OrderLineDraft(itemId: 1, quantityMilli: 2000, unitPriceCents: 2000),
-        ],
-      );
-      var detail = await repo.getOrderDetail(orderId);
-      await repo.deliverLine(
-        detail.lines.single.id,
-        quantityMilli: 1000,
-        fulfilledOn: DateTime(2026, 12, 20),
-      );
-      // Add expensive stock after the first delivery.
-      await addStock(env, itemId, 1000, 3000);
-      final item = await repo.getItem(itemId);
-      expect(item.stockQtyMilli, 1000);
-      expect(item.stockValueCents, 3000);
+    test(
+      'weighted average updates for later deliveries without rewriting history',
+      () async {
+        final env = await createEnv();
+        final repo = env.repo;
+        final itemId = await addItem(env);
+        await addStock(env, itemId, 1000, 1000); // €1 each
+        final orderId = await createOrder(
+          env,
+          lines: const [
+            OrderLineDraft(
+              itemId: 1,
+              quantityMilli: 2000,
+              unitPriceCents: 2000,
+            ),
+          ],
+        );
+        var detail = await repo.getOrderDetail(orderId);
+        await repo.deliverLine(
+          detail.lines.single.id,
+          quantityMilli: 1000,
+          fulfilledOn: DateTime(2026, 12, 20),
+        );
+        // Add expensive stock after the first delivery.
+        await addStock(env, itemId, 1000, 3000);
+        final item = await repo.getItem(itemId);
+        expect(item.stockQtyMilli, 1000);
+        expect(item.stockValueCents, 3000);
 
-      detail = await repo.getOrderDetail(orderId);
-      await repo.deliverLine(
-        detail.lines.single.id,
-        quantityMilli: 1000,
-        fulfilledOn: DateTime(2026, 12, 21),
-      );
-      detail = await repo.getOrderDetail(orderId);
-      expect(detail.fulfillments.map((f) => f.costCents), [1000, 3000]);
-      expect(detail.deliveredProfitCents, 4000 - 4000);
-    });
+        detail = await repo.getOrderDetail(orderId);
+        await repo.deliverLine(
+          detail.lines.single.id,
+          quantityMilli: 1000,
+          fulfilledOn: DateTime(2026, 12, 21),
+        );
+        detail = await repo.getOrderDetail(orderId);
+        expect(detail.fulfillments.map((f) => f.costCents), [1000, 3000]);
+        expect(detail.deliveredProfitCents, 4000 - 4000);
+      },
+    );
 
     test('rejects fractional quantities on whole-unit items', () async {
       final env = await createEnv();
@@ -225,65 +238,76 @@ void main() {
   });
 
   group('allocations and partial fulfilment', () {
-    test('reserving stock never exceeds availability and protects other orders', () async {
-      final env = await createEnv();
-      final repo = env.repo;
-      final itemId = await addItem(env);
-      await addStock(env, itemId, 5000, 5000);
-      final orderA = await createOrder(
-        env,
-        lines: const [
-          OrderLineDraft(itemId: 1, quantityMilli: 4000, unitPriceCents: 1500),
-        ],
-      );
-      final orderB = await createOrder(
-        env,
-        lines: const [
-          OrderLineDraft(itemId: 1, quantityMilli: 4000, unitPriceCents: 1500),
-        ],
-      );
-      final lineA = (await repo.getOrderDetail(orderA)).lines.single;
-      final lineB = (await repo.getOrderDetail(orderB)).lines.single;
+    test(
+      'reserving stock never exceeds availability and protects other orders',
+      () async {
+        final env = await createEnv();
+        final repo = env.repo;
+        final itemId = await addItem(env);
+        await addStock(env, itemId, 5000, 5000);
+        final orderA = await createOrder(
+          env,
+          lines: const [
+            OrderLineDraft(
+              itemId: 1,
+              quantityMilli: 4000,
+              unitPriceCents: 1500,
+            ),
+          ],
+        );
+        final orderB = await createOrder(
+          env,
+          lines: const [
+            OrderLineDraft(
+              itemId: 1,
+              quantityMilli: 4000,
+              unitPriceCents: 1500,
+            ),
+          ],
+        );
+        final lineA = (await repo.getOrderDetail(orderA)).lines.single;
+        final lineB = (await repo.getOrderDetail(orderB)).lines.single;
 
-      await repo.setLineAllocation(lineA.id, 4000);
-      await expectLater(
-        repo.setLineAllocation(lineB.id, 2000),
-        throwsCode('insufficient_stock'),
-      );
-      await repo.setLineAllocation(lineB.id, 1000);
+        await repo.setLineAllocation(lineA.id, 4000);
+        await expectLater(
+          repo.setLineAllocation(lineB.id, 2000),
+          throwsCode('insufficient_stock'),
+        );
+        await repo.setLineAllocation(lineB.id, 1000);
 
-      var item = await repo.getItem(itemId);
-      expect(item.allocatedMilli, 5000);
-      expect(item.availableMilli, 0);
-      expect(item.stockQtyMilli, 5000);
+        var item = await repo.getItem(itemId);
+        expect(item.allocatedMilli, 5000);
+        expect(item.availableMilli, 0);
+        expect(item.stockQtyMilli, 5000);
 
-      // Order A reserved 4; delivering 2 may only use A's own reservation.
-      await repo.deliverLine(
-        lineA.id,
-        quantityMilli: 2000,
-        fulfilledOn: DateTime(2026, 12, 21),
-      );
-      final afterA = (await repo.getOrderDetail(orderA)).lines.single;
-      expect(afterA.qtyAllocatedMilli, 2000);
-      expect(afterA.qtyFulfilledMilli, 2000);
-      expect(afterA.remainingMilli, 2000);
-      expect(afterA.maxDeliverableMilli, 2000);
-
-      // B reserved only 1 and nothing is unreserved, so B cannot deliver 2
-      // even though those physical units exist.
-      await expectLater(
-        repo.deliverLine(
-          lineB.id,
+        // Order A reserved 4; delivering 2 may only use A's own reservation.
+        await repo.deliverLine(
+          lineA.id,
           quantityMilli: 2000,
           fulfilledOn: DateTime(2026, 12, 21),
-        ),
-        throwsCode('insufficient_stock'),
-      );
+        );
+        final afterA = (await repo.getOrderDetail(orderA)).lines.single;
+        expect(afterA.qtyAllocatedMilli, 2000);
+        expect(afterA.qtyFulfilledMilli, 2000);
+        expect(afterA.remainingMilli, 2000);
+        expect(afterA.maxDeliverableMilli, 2000);
 
-      item = await repo.getItem(itemId);
-      expect(item.stockQtyMilli, 3000);
-      expect(item.allocatedMilli, 3000);
-    });
+        // B reserved only 1 and nothing is unreserved, so B cannot deliver 2
+        // even though those physical units exist.
+        await expectLater(
+          repo.deliverLine(
+            lineB.id,
+            quantityMilli: 2000,
+            fulfilledOn: DateTime(2026, 12, 21),
+          ),
+          throwsCode('insufficient_stock'),
+        );
+
+        item = await repo.getItem(itemId);
+        expect(item.stockQtyMilli, 3000);
+        expect(item.allocatedMilli, 3000);
+      },
+    );
 
     test('deliveries consume reservations first then free stock', () async {
       final env = await createEnv();
@@ -334,126 +358,148 @@ void main() {
       );
     });
 
-    test('undoing a delivery restores stock value and keeps reservations untouched', () async {
-      final env = await createEnv();
-      final repo = env.repo;
-      final itemId = await addItem(env);
-      await addStock(env, itemId, 10000, 10000);
-      final orderId = await createOrder(
-        env,
-        lines: const [
-          OrderLineDraft(itemId: 1, quantityMilli: 5000, unitPriceCents: 3000),
-        ],
-      );
-      final line = (await repo.getOrderDetail(orderId)).lines.single;
-      await repo.setLineAllocation(line.id, 3000);
-      await repo.deliverLine(
-        line.id,
-        quantityMilli: 2000,
-        fulfilledOn: DateTime(2026, 12, 21),
-      );
-
-      await repo.undoLastFulfillment(orderId);
-      final detail = await repo.getOrderDetail(orderId);
-      expect(detail.fulfillments, isEmpty);
-      expect(detail.lines.single.qtyFulfilledMilli, 0);
-      expect(detail.lines.single.qtyAllocatedMilli, 1000);
-      final item = await repo.getItem(itemId);
-      expect(item.stockQtyMilli, 10000);
-      expect(item.stockValueCents, 10000);
-
-      await expectLater(
-        repo.undoLastFulfillment(orderId),
-        throwsCode('no_fulfillment_to_undo'),
-      );
-    });
-
-    test('close with remainder releases reservations; cancel requires no deliveries', () async {
-      final env = await createEnv();
-      final repo = env.repo;
-      final itemId = await addItem(env);
-      await addStock(env, itemId, 10000, 10000);
-      final order1 = await createOrder(
-        env,
-        lines: const [
-          OrderLineDraft(itemId: 1, quantityMilli: 5000, unitPriceCents: 3000),
-        ],
-      );
-      final order2 = await createOrder(
-        env,
-        lines: const [
-          OrderLineDraft(itemId: 1, quantityMilli: 4000, unitPriceCents: 3000),
-        ],
-      );
-      final line1 = (await repo.getOrderDetail(order1)).lines.single;
-      final line2 = (await repo.getOrderDetail(order2)).lines.single;
-      await repo.setLineAllocation(line1.id, 3000);
-      await repo.setLineAllocation(line2.id, 4000);
-      await repo.deliverLine(
-        line1.id,
-        quantityMilli: 2000,
-        fulfilledOn: DateTime(2026, 12, 21),
-      );
-
-      await expectLater(
-        repo.cancelOrder(order1),
-        throwsCode('cannot_cancel_fulfilled'),
-      );
-      // Even partially fulfilled orders cannot be cancelled.
-      await repo.closeOrder(order1);
-      var d1 = await repo.getOrderDetail(order1);
-      expect(d1.order.status, OrderStatus.closed);
-      expect(d1.lines.single.qtyAllocatedMilli, 0);
-      expect(d1.lines.single.remainingMilli, 3000);
-      expect(d1.deliveredSalesCents, 6000);
-      expect(d1.deliveredCostCents, 2000); // 2 of 10 units from €100 pool
-      expect(d1.deliveredProfitCents, 4000);
-      expect(d1.order.closedAt, isNotNull);
-      expect(d1.fulfillments.length, 1);
-
-      // line2 still holds 4 units reserved (€40), item stock is 8 units
-      // (€80), so 4 units (€40) are available.
-      var item = await repo.getItem(itemId);
-      expect(item.stockQtyMilli, 8000);
-      expect(item.stockValueCents, 8000);
-      expect(item.allocatedMilli, 4000);
-      expect(item.availableMilli, 4000);
-
-      await expectLater(
-        repo.deliverLine(
-          line1.id,
-          quantityMilli: 1000,
+    test(
+      'undoing a delivery restores stock value and keeps reservations untouched',
+      () async {
+        final env = await createEnv();
+        final repo = env.repo;
+        final itemId = await addItem(env);
+        await addStock(env, itemId, 10000, 10000);
+        final orderId = await createOrder(
+          env,
+          lines: const [
+            OrderLineDraft(
+              itemId: 1,
+              quantityMilli: 5000,
+              unitPriceCents: 3000,
+            ),
+          ],
+        );
+        final line = (await repo.getOrderDetail(orderId)).lines.single;
+        await repo.setLineAllocation(line.id, 3000);
+        await repo.deliverLine(
+          line.id,
+          quantityMilli: 2000,
           fulfilledOn: DateTime(2026, 12, 21),
-        ),
-        throwsCode('order_not_open'),
-      );
-      await expectLater(
-        repo.undoLastFulfillment(order1),
-        throwsCode('order_not_open'),
-      );
-      await expectLater(
-        repo.closeOrder(order1),
-        throwsCode('order_not_open'),
-      );
+        );
 
-      await repo.cancelOrder(order2);
-      final d2 = await repo.getOrderDetail(order2);
-      expect(d2.order.status, OrderStatus.cancelled);
-      expect(d2.lines.single.qtyAllocatedMilli, 0);
-      item = await repo.getItem(itemId);
-      expect(item.allocatedMilli, 0);
-      expect(item.availableMilli, 8000);
-      await expectLater(
-        repo.setLineAllocation(line2.id, 1000),
-        throwsCode('order_not_open'),
-      );
-    });
+        await repo.undoLastFulfillment(orderId);
+        final detail = await repo.getOrderDetail(orderId);
+        expect(detail.fulfillments, isEmpty);
+        expect(detail.lines.single.qtyFulfilledMilli, 0);
+        expect(detail.lines.single.qtyAllocatedMilli, 1000);
+        final item = await repo.getItem(itemId);
+        expect(item.stockQtyMilli, 10000);
+        expect(item.stockValueCents, 10000);
+
+        await expectLater(
+          repo.undoLastFulfillment(orderId),
+          throwsCode('no_fulfillment_to_undo'),
+        );
+      },
+    );
+
+    test(
+      'close with remainder releases reservations; cancel requires no deliveries',
+      () async {
+        final env = await createEnv();
+        final repo = env.repo;
+        final itemId = await addItem(env);
+        await addStock(env, itemId, 10000, 10000);
+        final order1 = await createOrder(
+          env,
+          lines: const [
+            OrderLineDraft(
+              itemId: 1,
+              quantityMilli: 5000,
+              unitPriceCents: 3000,
+            ),
+          ],
+        );
+        final order2 = await createOrder(
+          env,
+          lines: const [
+            OrderLineDraft(
+              itemId: 1,
+              quantityMilli: 4000,
+              unitPriceCents: 3000,
+            ),
+          ],
+        );
+        final line1 = (await repo.getOrderDetail(order1)).lines.single;
+        final line2 = (await repo.getOrderDetail(order2)).lines.single;
+        await repo.setLineAllocation(line1.id, 3000);
+        await repo.setLineAllocation(line2.id, 4000);
+        await repo.deliverLine(
+          line1.id,
+          quantityMilli: 2000,
+          fulfilledOn: DateTime(2026, 12, 21),
+        );
+
+        await expectLater(
+          repo.cancelOrder(order1),
+          throwsCode('cannot_cancel_fulfilled'),
+        );
+        // Even partially fulfilled orders cannot be cancelled.
+        await repo.closeOrder(order1);
+        var d1 = await repo.getOrderDetail(order1);
+        expect(d1.order.status, OrderStatus.closed);
+        expect(d1.lines.single.qtyAllocatedMilli, 0);
+        expect(d1.lines.single.remainingMilli, 3000);
+        expect(d1.deliveredSalesCents, 6000);
+        expect(d1.deliveredCostCents, 2000); // 2 of 10 units from €100 pool
+        expect(d1.deliveredProfitCents, 4000);
+        expect(d1.order.closedAt, isNotNull);
+        expect(d1.fulfillments.length, 1);
+
+        // line2 still holds 4 units reserved (€40), item stock is 8 units
+        // (€80), so 4 units (€40) are available.
+        var item = await repo.getItem(itemId);
+        expect(item.stockQtyMilli, 8000);
+        expect(item.stockValueCents, 8000);
+        expect(item.allocatedMilli, 4000);
+        expect(item.availableMilli, 4000);
+
+        await expectLater(
+          repo.deliverLine(
+            line1.id,
+            quantityMilli: 1000,
+            fulfilledOn: DateTime(2026, 12, 21),
+          ),
+          throwsCode('order_not_open'),
+        );
+        await expectLater(
+          repo.undoLastFulfillment(order1),
+          throwsCode('order_not_open'),
+        );
+        await expectLater(
+          repo.closeOrder(order1),
+          throwsCode('order_not_open'),
+        );
+
+        await repo.cancelOrder(order2);
+        final d2 = await repo.getOrderDetail(order2);
+        expect(d2.order.status, OrderStatus.cancelled);
+        expect(d2.lines.single.qtyAllocatedMilli, 0);
+        item = await repo.getItem(itemId);
+        expect(item.allocatedMilli, 0);
+        expect(item.availableMilli, 8000);
+        await expectLater(
+          repo.setLineAllocation(line2.id, 1000),
+          throwsCode('order_not_open'),
+        );
+      },
+    );
 
     test('editing order lines keeps reservations for retained items', () async {
       final env = await createEnv();
       final repo = env.repo;
       final itemA = await addItem(env, name: 'Cookies');
-      final itemB = await addItem(env, name: 'Brownies', category: ItemCategory.other);
+      final itemB = await addItem(
+        env,
+        name: 'Brownies',
+        category: ItemCategory.other,
+      );
       await addStock(env, itemA, 5000, 5000);
       await addStock(env, itemB, 5000, 5000);
       final orderId = await createOrder(
@@ -472,7 +518,11 @@ void main() {
           dueDate: DateTime(2026, 12, 30),
           customerName: 'Updated customer',
           lines: const [
-            OrderLineDraft(itemId: 1, quantityMilli: 4000, unitPriceCents: 1500),
+            OrderLineDraft(
+              itemId: 1,
+              quantityMilli: 4000,
+              unitPriceCents: 1500,
+            ),
           ],
         ),
       );
@@ -490,7 +540,11 @@ void main() {
           dueDate: DateTime(2026, 12, 30),
           customerName: 'Updated customer',
           lines: const [
-            OrderLineDraft(itemId: 1, quantityMilli: 2000, unitPriceCents: 1500),
+            OrderLineDraft(
+              itemId: 1,
+              quantityMilli: 2000,
+              unitPriceCents: 1500,
+            ),
             OrderLineDraft(itemId: 2, quantityMilli: 1000, unitPriceCents: 800),
           ],
         ),
@@ -538,8 +592,16 @@ void main() {
           dueDate: DateTime(2026, 12, 28),
           customerName: 'Ana',
           lines: const [
-            OrderLineDraft(itemId: 1, quantityMilli: 3000, unitPriceCents: 1600),
-            OrderLineDraft(itemId: 2, quantityMilli: 1000, unitPriceCents: 2000),
+            OrderLineDraft(
+              itemId: 1,
+              quantityMilli: 3000,
+              unitPriceCents: 1600,
+            ),
+            OrderLineDraft(
+              itemId: 2,
+              quantityMilli: 1000,
+              unitPriceCents: 2000,
+            ),
           ],
         ),
       );
@@ -837,57 +899,68 @@ void main() {
   });
 
   group('stock corrections and archiving', () {
-    test('count corrections adjust quantity and value without changing profit', () async {
-      final env = await createEnv();
-      final repo = env.repo;
-      final itemId = await addItem(env);
-      await addStock(env, itemId, 10000, 10000);
-      final orderId = await createOrder(
-        env,
-        lines: const [
-          OrderLineDraft(itemId: 1, quantityMilli: 4000, unitPriceCents: 2000),
-        ],
-      );
-      final line = (await repo.getOrderDetail(orderId)).lines.single;
-      await repo.setLineAllocation(line.id, 4000);
+    test(
+      'count corrections adjust quantity and value without changing profit',
+      () async {
+        final env = await createEnv();
+        final repo = env.repo;
+        final itemId = await addItem(env);
+        await addStock(env, itemId, 10000, 10000);
+        final orderId = await createOrder(
+          env,
+          lines: const [
+            OrderLineDraft(
+              itemId: 1,
+              quantityMilli: 4000,
+              unitPriceCents: 2000,
+            ),
+          ],
+        );
+        final line = (await repo.getOrderDetail(orderId)).lines.single;
+        await repo.setLineAllocation(line.id, 4000);
 
-      await expectLater(
-        repo.correctStock(itemId, newQuantityMilli: 3000),
-        throwsCode('stock_below_reserved'),
-      );
-      await repo.correctStock(itemId, newQuantityMilli: 6000, reason: 'Miscount');
-      var item = await repo.getItem(itemId);
-      expect(item.stockQtyMilli, 6000);
-      expect(item.stockValueCents, 6000);
-      expect(item.allocatedMilli, 4000);
-      expect(item.availableMilli, 2000);
-
-      await repo.correctStock(itemId, newQuantityMilli: 8000);
-      item = await repo.getItem(itemId);
-      expect(item.stockValueCents, 8000);
-
-      await repo.setLineAllocation(line.id, 0);
-      await repo.closeOrder(orderId);
-      await repo.correctStock(itemId, newQuantityMilli: 0);
-      await repo.setItemArchived(itemId, true);
-      item = await repo.getItem(itemId);
-      expect(item.isArchived, isTrue);
-      await expectLater(
-        repo.addStock(
+        await expectLater(
+          repo.correctStock(itemId, newQuantityMilli: 3000),
+          throwsCode('stock_below_reserved'),
+        );
+        await repo.correctStock(
           itemId,
-          quantityMilli: 1000,
-          totalCostCents: 100,
-          addedOn: DateTime(2026, 12, 21),
-        ),
-        throwsCode('item_archived'),
-      );
-      await repo.setItemArchived(itemId, false);
-      expect((await repo.getItem(itemId)).isArchived, isFalse);
+          newQuantityMilli: 6000,
+          reason: 'Miscount',
+        );
+        var item = await repo.getItem(itemId);
+        expect(item.stockQtyMilli, 6000);
+        expect(item.stockValueCents, 6000);
+        expect(item.allocatedMilli, 4000);
+        expect(item.availableMilli, 2000);
 
-      final monthly = await repo.monthlyReport(DateTime(2026, 12));
-      expect(monthly.salesCents, 0);
-      expect(monthly.costCents, 0);
-    });
+        await repo.correctStock(itemId, newQuantityMilli: 8000);
+        item = await repo.getItem(itemId);
+        expect(item.stockValueCents, 8000);
+
+        await repo.setLineAllocation(line.id, 0);
+        await repo.closeOrder(orderId);
+        await repo.correctStock(itemId, newQuantityMilli: 0);
+        await repo.setItemArchived(itemId, true);
+        item = await repo.getItem(itemId);
+        expect(item.isArchived, isTrue);
+        await expectLater(
+          repo.addStock(
+            itemId,
+            quantityMilli: 1000,
+            totalCostCents: 100,
+            addedOn: DateTime(2026, 12, 21),
+          ),
+          throwsCode('item_archived'),
+        );
+        await repo.setItemArchived(itemId, false);
+        expect((await repo.getItem(itemId)).isArchived, isFalse);
+
+        final monthly = await repo.monthlyReport(DateTime(2026, 12));
+        expect(monthly.salesCents, 0);
+        expect(monthly.costCents, 0);
+      },
+    );
 
     test('archiving is blocked while stock or open orders exist', () async {
       final env = await createEnv();
@@ -968,7 +1041,12 @@ void main() {
         category: ItemCategory.cake,
         unit: 'cake',
       );
-      await addStock(env, cookieId, 30000, 3000); // €0.10 each: 30 units for €30
+      await addStock(
+        env,
+        cookieId,
+        30000,
+        3000,
+      ); // €0.10 each: 30 units for €30
       await addStock(env, cakeId, 2000, 1000); // 2 cakes for €10
 
       final orderId = await createOrder(
@@ -1032,7 +1110,9 @@ void main() {
       expect(ShopRepository.normalizeInstagram('@sweet.whisk'), 'sweet.whisk');
       expect(ShopRepository.normalizeInstagram('sweet_whisk'), 'sweet_whisk');
       expect(
-        ShopRepository.normalizeInstagram('https://www.instagram.com/sweet.whisk/?igsh=abc'),
+        ShopRepository.normalizeInstagram(
+          'https://www.instagram.com/sweet.whisk/?igsh=abc',
+        ),
         'sweet.whisk',
       );
       expect(
@@ -1107,5 +1187,211 @@ void main() {
       list = await repo.listOrderSummaries(filter: OrderFilter.cancelled);
       expect(list.map((s) => s.order.id), [id2]);
     });
+  });
+
+  group('plural unit labels and recent customers', () {
+    test('items store explicit plural labels with singular fallback', () async {
+      final env = await createEnv();
+      final repo = env.repo;
+      final cookieId = await addItem(
+        env,
+        name: 'Cookies',
+        unit: 'cookie',
+        unitPluralLabel: '  cookies  ',
+      );
+      final cakeId = await addItem(env, name: 'Cake', unit: 'cake');
+      final item = await repo.getItem(cookieId);
+      expect(item.unitLabel, 'cookie');
+      expect(item.unitPluralLabel, 'cookies');
+      expect((await repo.getItem(cakeId)).unitPluralLabel, 'cake');
+
+      await repo.updateItem(
+        cookieId,
+        const StockItemDraft(
+          name: 'Cookies',
+          category: ItemCategory.cookie,
+          unitLabel: 'cookie',
+          allowsFraction: false,
+        ),
+      );
+      expect((await repo.getItem(cookieId)).unitPluralLabel, 'cookie');
+      await expectLater(
+        repo.createItem(
+          const StockItemDraft(
+            name: 'Too long plural',
+            category: ItemCategory.cookie,
+            unitLabel: 'unit',
+            unitPluralLabel: '1234567890123456789012345',
+            allowsFraction: false,
+          ),
+        ),
+        throwsCode('text_too_long'),
+      );
+
+      // Plural labels flow through stock needs, order lines, deliveries and
+      // monthly reports.
+      final id = await repo.createItem(
+        const StockItemDraft(
+          name: 'Plural cookie',
+          category: ItemCategory.cookie,
+          unitLabel: 'cookie',
+          unitPluralLabel: 'cookies',
+          allowsFraction: false,
+          defaultPriceCents: 200,
+        ),
+      );
+      await addStock(env, id, 10000, 1000);
+      final orderId = await createOrder(
+        env,
+        lines: [
+          OrderLineDraft(itemId: id, quantityMilli: 3000, unitPriceCents: 200),
+        ],
+      );
+      final detail = await repo.getOrderDetail(orderId);
+      expect(detail.lines.single.unitLabel, 'cookie');
+      expect(detail.lines.single.unitPluralLabel, 'cookies');
+      expect((await repo.listStockNeeds()).single.unitPluralLabel, 'cookies');
+      await repo.setLineAllocation(detail.lines.single.id, 3000);
+      await repo.deliverLine(
+        detail.lines.single.id,
+        quantityMilli: 2000,
+        fulfilledOn: DateTime(2026, 12, 21),
+      );
+      final delivered = await repo.getOrderDetail(orderId);
+      expect(delivered.lines.single.unitPluralLabel, 'cookies');
+      expect(delivered.fulfillments.single.unitPluralLabel, 'cookies');
+      final report = await repo.monthlyReport(DateTime(2026, 12));
+      expect(report.items.single.unitPluralLabel, 'cookies');
+      // The CSV keeps one singular Unit column.
+      expect(
+        CsvExporter.inventoryCsv(
+          await repo.listItems(),
+          const AppLocalizations('en').tr,
+        ),
+        contains('Plural cookie,Cookies,cookie,'),
+      );
+    });
+
+    test('recent customers are deduplicated and newest first', () async {
+      final env = await createEnv();
+      final repo = env.repo;
+      final itemId = await addItem(env);
+      await addStock(env, itemId, 10000, 1000);
+      OrderLineDraft line() => OrderLineDraft(
+        itemId: itemId,
+        quantityMilli: 1000,
+        unitPriceCents: 1200,
+      );
+
+      var orderId = await repo.createOrder(
+        OrderDraft(
+          dueDate: DateTime(2026, 12, 22),
+          customerName: 'Maria Silva',
+          instagramHandle: 'maria.bakes',
+          lines: [line()],
+        ),
+      );
+      final firstOrder = orderId;
+      env.clock.now = DateTime(2026, 12, 21, 11);
+      orderId = await repo.createOrder(
+        OrderDraft(
+          dueDate: DateTime(2026, 12, 23),
+          contactId: 'contact-1',
+          contactName: 'Rui Costa',
+          contactPhone: '+351 911 111 111',
+          lines: [line()],
+        ),
+      );
+      env.clock.now = DateTime(2026, 12, 21, 12);
+      orderId = await repo.createOrder(
+        OrderDraft(
+          dueDate: DateTime(2026, 12, 24),
+          customerName: 'Maria Updated',
+          instagramHandle: 'maria.bakes',
+          lines: [line()],
+        ),
+      );
+      final latestMaria = orderId;
+      env.clock.now = DateTime(2026, 12, 21, 13);
+      // No customer details: skipped entirely.
+      await repo.createOrder(
+        OrderDraft(dueDate: DateTime(2026, 12, 25), lines: [line()]),
+      );
+      env.clock.now = DateTime(2026, 12, 21, 14);
+      // Same linked contact deduplicates by contact id.
+      await repo.createOrder(
+        OrderDraft(
+          dueDate: DateTime(2026, 12, 26),
+          contactId: 'contact-1',
+          contactName: 'Rui Costa',
+          contactPhone: '+351 911 111 111',
+          lines: [line()],
+        ),
+      );
+
+      final customers = await repo.listRecentCustomers();
+      expect(customers.length, 2);
+      expect(customers[0].contactId, 'contact-1');
+      expect(customers[0].contactName, 'Rui Costa');
+      expect(customers[0].contactPhone, '+351 911 111 111');
+      expect(customers[1].customerName, 'Maria Updated');
+      expect(customers[1].instagramHandle, 'maria.bakes');
+      expect(customers[1].lastOrderId, latestMaria);
+      expect(customers[1].lastOrderId, isNot(firstOrder));
+      expect(await repo.listRecentCustomers(limit: 1), hasLength(1));
+    });
+
+    test(
+      'version 1 databases migrate plural labels from the singular',
+      () async {
+        sqfliteFfiInit();
+        final dir = await Directory.systemTemp.createTemp('sweet_whisk_mig_');
+        addTearDown(() => dir.delete(recursive: true));
+        final path = p.join(dir.path, 'test.db');
+        final oldDb = await databaseFactoryFfi.openDatabase(
+          path,
+          options: OpenDatabaseOptions(
+            version: 1,
+            singleInstance: false,
+            onCreate: (db, version) async {
+              await db.execute('''
+              CREATE TABLE items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL,
+                unit_label TEXT NOT NULL,
+                allows_fraction INTEGER NOT NULL DEFAULT 0,
+                default_price_cents INTEGER,
+                stock_qty_milli INTEGER NOT NULL DEFAULT 0,
+                stock_value_cents INTEGER NOT NULL DEFAULT 0,
+                archived_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+              )
+            ''');
+            },
+          ),
+        );
+        await oldDb.insert('items', {
+          'name': 'Old cookies',
+          'category': 'cookie',
+          'unit_label': 'dozen',
+          'allows_fraction': 0,
+          'created_at': '2026-12-01T10:00:00.000Z',
+          'updated_at': '2026-12-01T10:00:00.000Z',
+        });
+        await oldDb.close();
+
+        final migrated = await AppDatabase.open(
+          path: path,
+          factory: databaseFactoryFfi,
+          singleInstance: false,
+        );
+        addTearDown(migrated.close);
+        final rows = await migrated.query('items');
+        expect(rows.single['unit_label'], 'dozen');
+        expect(rows.single['unit_label_plural'], 'dozen');
+      },
+    );
   });
 }

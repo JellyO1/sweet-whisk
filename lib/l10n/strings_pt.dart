@@ -105,9 +105,9 @@ const Map<String, String> stringsPt = {
   'item.name_hint': 'p. ex. Cookies de chocolate — dúzia',
   'item.category': 'Categoria',
   'item.unit_label': 'Unidade',
-  'item.unit_hint': 'p. ex. dúzia, bolo, litro',
+  'item.unit_hint': 'p. ex. cookie, bolo, litro',
   'item.unit_helper':
-      'Aparece junto às quantidades, por exemplo «12 unidades» ou «0,5 litro».',
+      'O nome da unidade para um artigo, p. ex. cookie, bolo ou litro.',
   'item.allows_fraction': 'Permitir quantidades decimais',
   'item.allows_fraction_helper':
       'Para artigos medidos por peso ou volume, como 0,5 litro.',
@@ -148,8 +148,7 @@ const Map<String, String> stringsPt = {
   'stock.correct_helper':
       'Indique a quantidade que tem realmente. Serve apenas para corrigir erros de contagem e não altera o lucro.',
   'stock.correct_field': 'Quantidade real',
-  'stock.correct_reserved_hint':
-      'Reservado para encomendas abertas: {qty} {unit}.',
+  'stock.correct_reserved_hint': 'Reservado para encomendas abertas: {qty}.',
   'stock.correct_reason': 'Motivo (opcional)',
   'stock.correct_reason_hint': 'p. ex. Correção de contagem',
   'stock.corrected_snack': 'Contagem de stock corrigida.',
@@ -207,7 +206,7 @@ const Map<String, String> stringsPt = {
   'order.pick_item': 'Escolher artigo',
   'order.add_item_sheet_title': 'Adicionar um artigo',
   'order.add_item_already': 'Adicionado',
-  'order.add_item_stock': '{qty} {unit} em stock',
+  'order.add_item_stock': '{qty} em stock',
   'order.add_item_no_stock': 'Ainda sem stock',
   'order.line_total': 'Total da linha',
   'order.remove_line': 'Remover artigo',
@@ -228,7 +227,7 @@ const Map<String, String> stringsPt = {
   'order.reserve_title': 'Reservar stock',
   'order.reserve_field': 'Reservado para esta linha',
   'order.reserve_helper':
-      'Em falta {remaining} {unit} · Reservado {reserved} {unit} · Disponível {available} {unit}',
+      'Em falta {remaining} · Reservado {reserved} · Disponível {available}',
   'order.reserve_max': 'Reservar máximo',
   'order.release_all': 'Libertar tudo',
   'order.save_reservation': 'Guardar reserva',
@@ -240,18 +239,18 @@ const Map<String, String> stringsPt = {
   'order.deliver_title': 'Registar entrega',
   'order.deliver_field': 'Quantidade entregue agora',
   'order.deliver_helper':
-      'Pode entregar até {max} {unit} agora. Reservado para esta linha: {reserved} {unit}.',
+      'Pode entregar até {max} agora. Reservado para esta linha: {reserved}.',
   'order.deliver_all': 'Usar máximo',
   'order.deliver_date': 'Data da entrega',
   'order.delivered_snack': 'Entrega registada.',
   'order.delivered_all_snack':
       'Todos os artigos foram entregues. Conclua a encomenda quando quiser.',
-  'order.more_than_max': 'Pode entregar no máximo {max} {unit} neste momento.',
+  'order.more_than_max': 'Pode entregar no máximo {max} neste momento.',
   'order.no_stock_to_deliver': 'Não há stock disponível para entregar.',
   'order.undo_last': 'Anular última entrega',
   'order.undo_confirm_title': 'Anular a última entrega?',
   'order.undo_confirm_body':
-      '{qty} {unit} de {item} voltam para o stock e a entrega é removida.',
+      'Isto repõe {qty} de {item} em stock e remove a entrega.',
   'order.undo_ok': 'Anular entrega',
   'order.undo_snack': 'Última entrega anulada.',
   'order.close': 'Concluir encomenda',
@@ -445,11 +444,9 @@ const Map<String, String> stringsPt = {
   'validation.invalid_instagram':
       'Introduza um nome de utilizador do Instagram válido',
   'validation.too_long': 'Demasiado longo',
-  'validation.deliver_max':
-      'Pode entregar no máximo {max} {unit} neste momento.',
-  'validation.reserve_max': 'Pode reservar no máximo {max} {unit}.',
-  'validation.correct_min':
-      'Tem de ser pelo menos {min} {unit}, reservado para encomendas abertas.',
+  'validation.deliver_max': 'Pode entregar no máximo {max} neste momento.',
+  'validation.reserve_max': 'Pode reservar no máximo {max}.',
+  'validation.correct_min': 'Tem de ser pelo menos {min}.',
 
   // Business-rule errors
   'error.name_required': 'Indique um nome para o artigo.',
@@ -511,4 +508,61 @@ const Map<String, String> stringsPt = {
       'O Android não conseguiu abrir o instalador de atualizações. Tente novamente.',
   'error.update_not_supported':
       'As atualizações integradas só estão disponíveis no Android.',
+
+  // v1.2 additions and updates
+  'item.unit_plural_label': 'Unidade no plural (opcional)',
+  'item.unit_plural_hint': 'p. ex. cookies, bolos, litros',
+  'item.unit_plural_helper':
+      'Usada para quantidades diferentes de uma. Deixe em branco para usar a mesma palavra.',
+  'orders.more_items': '+{count} mais',
+  'settings.reminders_section': 'Lembretes de encomendas',
+  'settings.reminders_switch': 'Lembrar-me das encomendas',
+  'settings.reminders_body':
+      'Notificações locais neste telemóvel: às 18:00 na véspera e às 08:00 no dia da entrega, para encomendas abertas com artigos por entregar. Sem conta nem internet.',
+  'settings.reminders_day_before': 'Véspera',
+  'settings.reminders_due_day': 'Dia da entrega',
+  'settings.reminders_enabled_snack': 'Lembretes de encomendas ativados.',
+  'settings.reminders_disabled_snack': 'Lembretes de encomendas desativados.',
+  'settings.reminders_denied':
+      'As notificações estão bloqueadas para o Sweet Whisk. Permita-as nas definições do telemóvel para usar lembretes.',
+  'settings.reminders_failed':
+      'Não foi possível atualizar os lembretes de encomendas. Tente novamente.',
+  'reminders.channel_name': 'Lembretes de encomendas',
+  'reminders.channel_description': 'Lembretes para encomendas a cumprir',
+  'reminders.day_before_title': 'A encomenda {number} é para amanhã',
+  'reminders.due_day_title': 'A encomenda {number} é para hoje',
+  'reminders.more': 'e mais {count}',
+  'order.share_summary': 'Partilhar resumo',
+  'order.repeat': 'Repetir encomenda',
+  'order.repeat_title': 'Repetir encomenda',
+  'order.repeat_skipped.one':
+      '{count} artigo arquivado da encomenda original ficou de fora.',
+  'order.repeat_skipped.other':
+      '{count} artigos arquivados da encomenda original ficaram de fora.',
+  'order.repeat_prices_note':
+      'Cliente e artigos copiados da encomenda {number}. Os preços são dessa encomenda e podem ser editados.',
+  'order.current_default_price': 'Preço habitual atual: {price}',
+  'order.previous_customer': 'Cliente anterior',
+  'order.previous_customer_title': 'Escolher um cliente anterior',
+  'order.no_previous_customers': 'Ainda não há clientes anteriores.',
+  'order.last_order': 'Última encomenda {number}',
+  'summary.title': 'Resumo da encomenda',
+  'summary.customer': 'Cliente',
+  'summary.total': 'Total da encomenda',
+  'summary.delivered_so_far': 'Entregue até agora',
+  'summary.remaining': 'Por entregar',
+  'summary.line_todo': 'Por entregar: {qty}',
+  'summary.line_partial': '{delivered} entregues · {remaining} em falta',
+  'summary.line_done': 'Entregue',
+  'summary.final_delivered_note': 'Total dos artigos entregues.',
+  'summary.thanks': 'Obrigado pela sua encomenda!',
+  'summary.language': 'Idioma do resumo',
+  'summary.include_notes': 'Incluir notas da encomenda',
+  'summary.share_pdf': 'Partilhar PDF',
+  'summary.share_image': 'Partilhar imagem',
+  'summary.ready': 'Resumo da encomenda pronto a partilhar.',
+  'error.reminders_failed':
+      'Não foi possível agendar os lembretes de encomendas.',
+  'summary.language_en': 'English',
+  'summary.language_pt': 'Português',
 };

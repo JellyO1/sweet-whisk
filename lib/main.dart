@@ -6,6 +6,7 @@ import 'app.dart';
 import 'core/app_colors.dart';
 import 'data/app_database.dart';
 import 'data/shop_repository.dart';
+import 'reminders/local_order_reminder_service.dart';
 import 'services/device_services.dart';
 import 'state/app_state.dart';
 import 'updates/github_update_service.dart';
@@ -29,6 +30,7 @@ Future<void> main() async {
     repository: repository,
     device: PluginDeviceServices(),
     updates: GithubUpdateService(),
+    reminders: LocalOrderReminderService(),
   );
   await state.init();
   runApp(SweetWhiskApp(state: state));

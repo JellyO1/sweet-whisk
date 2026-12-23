@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/app_exception.dart';
+import '../core/app_settings.dart';
 import '../core/dates.dart';
+import '../core/units.dart';
 import '../data/csv_exporter.dart';
 import '../data/models.dart';
 import '../data/shop_repository.dart';
 import '../l10n/app_localizations.dart';
+import '../reminders/order_reminder_service.dart';
 import '../services/device_services.dart';
 import '../updates/update_service.dart';
 
@@ -28,14 +33,17 @@ class AppState extends ChangeNotifier {
     required this.repository,
     required this.device,
     UpdateService? updates,
-  }) : updates = updates ?? const DisabledUpdateService();
+    OrderReminderService? reminders,
+  }) : updates = updates ?? const DisabledUpdateService(),
+       reminders = reminders ?? const DisabledOrderReminderService();
 
   final ShopRepository repository;
   final DeviceServices device;
   final UpdateService updates;
+  final OrderReminderService reminders;
 
-  static const _autoCheckSetting = 'update_auto_check';
-  static const _lastCheckedSetting = 'update_last_checked_at';
+  static const _autoCheckSetting = AppSettingsKeys.updateAutoCheck;
+  static const _lastCheckedSetting = AppSettingsKeys.updateLastCheckedAt;
 
   int _revision = 0;
   String _languageSetting = 'system';
@@ -58,6 +66,13 @@ class AppState extends ChangeNotifier {
   bool _needsInstallPermission = false;
   bool _installerOpened = false;
   DateTime _lastProgressNotification = DateTime.fromMillisecondsSinceEpoch(0);
+
+  // Order reminders (persisted in settings; scheduled state lives in the OS).
+  bool _remindersEnabled = false;
+  int _reminderDayBeforeMinutes = AppSettingsKeys.defaultDayBeforeMinutes;
+  int _reminderDueDayMinutes = AppSettingsKeys.defaultDueDayMinutes;
+  int? _pendingOrderId;
+  Future<void> _reminderSync = Future<void>.value();
 
   int get revision => _revision;
   String get languageSetting => _languageSetting;
@@ -104,6 +119,24 @@ class AppState extends ChangeNotifier {
 
   bool get updateAvailable => _availableUpdate != null;
 
+  // -------------------------------------------------------------------------
+  // Order reminder getters
+  // -------------------------------------------------------------------------
+
+  bool get remindersEnabled => _remindersEnabled;
+  int get reminderDayBeforeMinutes => _reminderDayBeforeMinutes;
+  int get reminderDueDayMinutes => _reminderDueDayMinutes;
+
+  /// Order that should be opened because its reminder was tapped. Consume it
+  /// with [consumePendingOrderId].
+  int? get pendingOrderId => _pendingOrderId;
+
+  int? consumePendingOrderId() {
+    final id = _pendingOrderId;
+    _pendingOrderId = null;
+    return id;
+  }
+
   /// 0..1 when the download size is known, otherwise null (indeterminate).
   double? get updateDownloadProgress {
     final total = _downloadTotalBytes;
@@ -115,16 +148,41 @@ class AppState extends ChangeNotifier {
     await _reloadSettings();
     _appVersion = await device.appVersion();
     _appBuildNumber = await device.appBuildNumber();
+    try {
+      await reminders.initialize(onOrderTapped: _handleReminderTap);
+    } catch (_) {
+      // Reminders must never prevent the app from starting; Settings reports
+      // failures when the user tries to turn them on.
+    }
+    await _syncReminders();
   }
 
   Future<void> _reloadSettings() async {
-    final language = await repository.getSetting('language');
+    final language = await repository.getSetting(AppSettingsKeys.language);
     _languageSetting = const ['system', 'en', 'pt_PT'].contains(language)
         ? language!
         : 'system';
-    _lastBackupAtIso = await repository.getSetting('last_backup_at');
+    _lastBackupAtIso = await repository.getSetting(
+      AppSettingsKeys.lastBackupAt,
+    );
     _autoCheckUpdates = (await repository.getSetting(_autoCheckSetting)) == '1';
     _lastUpdateCheckIso = await repository.getSetting(_lastCheckedSetting);
+    _remindersEnabled =
+        (await repository.getSetting(AppSettingsKeys.remindersEnabled)) == '1';
+    _reminderDayBeforeMinutes = _parseReminderMinutes(
+      await repository.getSetting(AppSettingsKeys.reminderDayBeforeMinutes),
+      AppSettingsKeys.defaultDayBeforeMinutes,
+    );
+    _reminderDueDayMinutes = _parseReminderMinutes(
+      await repository.getSetting(AppSettingsKeys.reminderDueDayMinutes),
+      AppSettingsKeys.defaultDueDayMinutes,
+    );
+  }
+
+  int _parseReminderMinutes(String? raw, int fallback) {
+    final value = int.tryParse(raw ?? '');
+    if (value == null || value < 0 || value > 23 * 60 + 59) return fallback;
+    return value;
   }
 
   /// Runs a repository mutation and rebuilds listeners when it succeeds.
@@ -132,20 +190,203 @@ class AppState extends ChangeNotifier {
     final result = await action();
     _revision++;
     notifyListeners();
+    await _syncReminders();
     return result;
   }
 
   Future<void> setLanguage(String setting) async {
     assert(const ['system', 'en', 'pt_PT'].contains(setting));
-    await repository.setSetting('language', setting);
+    await repository.setSetting(AppSettingsKeys.language, setting);
     _languageSetting = setting;
     _revision++;
     notifyListeners();
+    await _syncReminders();
   }
 
   void bump() {
     _revision++;
     notifyListeners();
+    unawaited(_syncReminders());
+  }
+
+  // -------------------------------------------------------------------------
+  // Order reminders
+  // -------------------------------------------------------------------------
+
+  void _handleReminderTap(int orderId) {
+    _pendingOrderId = orderId;
+    notifyListeners();
+  }
+
+  /// Called when the app returns to the foreground. Re-schedules reminders so
+  /// timezone changes and restored data are reflected.
+  void onAppResumed() {
+    if (_remindersEnabled) unawaited(_syncReminders());
+  }
+
+  String get _reminderLanguageCode {
+    final setting = _languageSetting;
+    if (setting == 'en' || setting == 'pt_PT') {
+      return setting == 'en' ? 'en' : 'pt';
+    }
+    return PlatformDispatcher.instance.locale.languageCode == 'pt'
+        ? 'pt'
+        : 'en';
+  }
+
+  static DateTime _reminderDateTime(DateTime day, int minutesFromMidnight) =>
+      DateTime(
+        day.year,
+        day.month,
+        day.day,
+        minutesFromMidnight ~/ 60,
+        minutesFromMidnight % 60,
+      );
+
+  /// Asks for notification permission (when enabling) and persists the
+  /// setting. Returns false when the user declines system permission.
+  Future<bool> setOrderRemindersEnabled(bool enabled) async {
+    if (_remindersEnabled == enabled) return true;
+    if (enabled) {
+      bool granted;
+      try {
+        granted = await reminders.requestPermission();
+      } catch (_) {
+        throw const AppException('reminders_failed');
+      }
+      if (!granted) return false;
+    }
+    final previous = _remindersEnabled;
+    _remindersEnabled = enabled;
+    try {
+      await repository.setSetting(
+        AppSettingsKeys.remindersEnabled,
+        enabled ? '1' : '0',
+      );
+      notifyListeners();
+      await _syncReminders(rethrowErrors: true);
+    } catch (_) {
+      _remindersEnabled = previous;
+      try {
+        await repository.setSetting(
+          AppSettingsKeys.remindersEnabled,
+          previous ? '1' : '0',
+        );
+      } catch (_) {
+        // Best effort rollback; the in-memory state is already restored.
+      }
+      notifyListeners();
+      throw const AppException('reminders_failed');
+    }
+    return true;
+  }
+
+  Future<void> setReminderTime({
+    required ReminderKind kind,
+    required int minutesFromMidnight,
+  }) async {
+    assert(minutesFromMidnight >= 0 && minutesFromMidnight <= 23 * 60 + 59);
+    final key = kind == ReminderKind.dayBefore
+        ? AppSettingsKeys.reminderDayBeforeMinutes
+        : AppSettingsKeys.reminderDueDayMinutes;
+    await repository.setSetting(key, minutesFromMidnight.toString());
+    if (kind == ReminderKind.dayBefore) {
+      _reminderDayBeforeMinutes = minutesFromMidnight;
+    } else {
+      _reminderDueDayMinutes = minutesFromMidnight;
+    }
+    notifyListeners();
+    await _syncReminders();
+  }
+
+  List<OrderReminderNotification> _buildReminderNotifications(
+    List<OrderSummary> summaries,
+  ) {
+    final l10n = AppLocalizations(_reminderLanguageCode);
+    final locale = l10n.intlLocale;
+    final now = repository.now();
+    final channelName = l10n.tr('reminders.channel_name');
+    final channelDescription = l10n.tr('reminders.channel_description');
+    final notifications = <OrderReminderNotification>[];
+    for (final summary in summaries) {
+      final order = summary.order;
+      if (order.status != OrderStatus.open) continue;
+      final remaining = summary.remainingLines;
+      if (remaining.isEmpty) continue;
+
+      final parts = remaining
+          .map(
+            (line) =>
+                '${formatQuantityWithUnit(line.remainingMilli, locale, allowsFraction: line.allowsFraction, unitLabel: line.unitLabel, unitPluralLabel: line.unitPluralLabel)} ${line.itemName}',
+          )
+          .toList();
+      var itemsText = parts.take(2).join(' · ');
+      if (parts.length > 2) {
+        itemsText =
+            '$itemsText · ${l10n.tr('reminders.more', {'count': parts.length - 2})}';
+      }
+      final remainingText = l10n.tr('orders.still_to_deliver', {
+        'items': itemsText,
+      });
+      final customer = order.displayCustomer;
+      final body = customer == null
+          ? remainingText
+          : '$customer · $remainingText';
+
+      final dayBefore = _reminderDateTime(
+        DateTime(
+          order.dueDate.year,
+          order.dueDate.month,
+          order.dueDate.day - 1,
+        ),
+        _reminderDayBeforeMinutes,
+      );
+      final dueDay = _reminderDateTime(order.dueDate, _reminderDueDayMinutes);
+      void add(ReminderKind kind, DateTime when, String titleKey) {
+        if (!when.isAfter(now)) return;
+        notifications.add(
+          OrderReminderNotification(
+            notificationId: reminderNotificationId(order.id, kind),
+            orderId: order.id,
+            kind: kind,
+            scheduledAt: when,
+            title: l10n.tr(titleKey, {'number': order.displayNumber}),
+            body: body,
+            channelName: channelName,
+            channelDescription: channelDescription,
+          ),
+        );
+      }
+
+      add(ReminderKind.dayBefore, dayBefore, 'reminders.day_before_title');
+      add(ReminderKind.dueDay, dueDay, 'reminders.due_day_title');
+    }
+    return notifications;
+  }
+
+  Future<void> _performReminderSync() async {
+    final summaries = await repository.listOrderSummaries();
+    final orderIds = summaries.map((s) => s.order.id).toList(growable: false);
+    final notifications = _remindersEnabled
+        ? _buildReminderNotifications(summaries)
+        : const <OrderReminderNotification>[];
+    await reminders.reschedule(
+      orderIds: orderIds,
+      notifications: notifications,
+    );
+  }
+
+  /// Serializes reminder scheduling so quick successive mutations cannot
+  /// overwrite a newer schedule with an older one. Best-effort unless
+  /// [rethrowErrors] is true.
+  Future<void> _syncReminders({bool rethrowErrors = false}) async {
+    final next = _reminderSync.then((_) => _performReminderSync());
+    _reminderSync = next.then<void>((_) {}, onError: (_) {});
+    try {
+      await next;
+    } catch (_) {
+      if (rethrowErrors) rethrow;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -364,7 +605,7 @@ class AppState extends ChangeNotifier {
       mimeType: 'application/json',
     );
     final iso = utcNowIso(now);
-    await repository.setSetting('last_backup_at', iso);
+    await repository.setSetting(AppSettingsKeys.lastBackupAt, iso);
     _lastBackupAtIso = iso;
     bump();
   }
@@ -374,7 +615,14 @@ class AppState extends ChangeNotifier {
   Future<void> restoreBackup(String raw) async {
     await repository.restoreBackup(raw);
     await _reloadSettings();
-    bump();
+    try {
+      await reminders.cancelAll();
+    } catch (_) {
+      // Best effort: a stale notification is harmless; scheduling still runs.
+    }
+    _revision++;
+    notifyListeners();
+    await _syncReminders();
   }
 
   Future<void> exportOrdersCsv(AppLocalizations l10n) async {
@@ -412,6 +660,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    reminders.dispose();
     updates.dispose();
     super.dispose();
   }

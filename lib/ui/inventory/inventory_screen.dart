@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/app_colors.dart';
 import '../../core/money.dart';
+import '../../core/units.dart';
 import '../../data/models.dart';
 import '../../data/shop_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -59,16 +60,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   Future<void> _createItem() {
-    return Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const ItemFormScreen()),
-    );
+    return Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ItemFormScreen()));
   }
 
   Future<void> _openItem(int itemId) {
     return Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ItemDetailScreen(itemId: itemId),
-      ),
+      MaterialPageRoute<void>(builder: (_) => ItemDetailScreen(itemId: itemId)),
     );
   }
 
@@ -142,8 +141,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
       );
     }
 
-    final totalValue =
-        active.fold<int>(0, (sum, item) => sum + item.stockValueCents);
+    final totalValue = active.fold<int>(
+      0,
+      (sum, item) => sum + item.stockValueCents,
+    );
     final filtered = active
         .where((item) => _filter == null || item.category == _filter)
         .toList();
@@ -160,9 +161,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   'items': l10n.trn('count.items', active.length),
                   'value': formatMoney(totalValue, locale),
                 }),
-                style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                      fontSize: 13,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall!.copyWith(fontSize: 13),
               ),
               const SizedBox(height: 12),
               _NeedsOverview(
@@ -217,9 +218,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
-                    onPressed: () => setState(
-                      () => _showArchived = !_showArchived,
-                    ),
+                    onPressed: () =>
+                        setState(() => _showArchived = !_showArchived),
                     icon: Icon(
                       _showArchived
                           ? Icons.unarchive_outlined
@@ -277,13 +277,13 @@ class _NeedsOverview extends StatelessWidget {
     final accent = !hasNeeds
         ? AppColors.sageDark
         : hasMissing
-            ? AppColors.terracotta
-            : AppColors.honey;
+        ? AppColors.terracotta
+        : AppColors.honey;
     final accentBackground = !hasNeeds
         ? AppColors.sageLight
         : hasMissing
-            ? AppColors.terracottaLight
-            : AppColors.honeyLight;
+        ? AppColors.terracottaLight
+        : AppColors.honeyLight;
     final IconData headerIcon;
     if (!hasNeeds) {
       headerIcon = Icons.check_circle_outline_rounded;
@@ -315,11 +315,7 @@ class _NeedsOverview extends StatelessWidget {
                     color: accentBackground,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(
-                    headerIcon,
-                    size: 21,
-                    color: accent,
-                  ),
+                  child: Icon(headerIcon, size: 21, color: accent),
                 ),
                 const SizedBox(width: 11),
                 Expanded(
@@ -338,8 +334,9 @@ class _NeedsOverview extends StatelessWidget {
                         style: theme.textTheme.bodySmall!.copyWith(
                           fontSize: 12.5,
                           color: hasNeeds ? AppColors.cocoaSoft : accent,
-                          fontWeight:
-                              hasNeeds ? FontWeight.w400 : FontWeight.w600,
+                          fontWeight: hasNeeds
+                              ? FontWeight.w400
+                              : FontWeight.w600,
                         ),
                       ),
                     ],
@@ -384,18 +381,12 @@ class _NeedsOverview extends StatelessWidget {
                 return SizeTransition(
                   sizeFactor: animation,
                   axisAlignment: -1,
-                  child: FadeTransition(
-                    opacity: animation,
-                    child: child,
-                  ),
+                  child: FadeTransition(opacity: animation, child: child),
                 );
               },
               layoutBuilder: (currentChild, previousChildren) => Stack(
                 alignment: Alignment.topCenter,
-                children: [
-                  ...previousChildren,
-                  ?currentChild,
-                ],
+                children: [...previousChildren, ?currentChild],
               ),
               child: collapsed
                   ? const SizedBox(
@@ -409,11 +400,7 @@ class _NeedsOverview extends StatelessWidget {
                         const Divider(height: 1),
                         for (var i = 0; i < items.length; i++) ...[
                           if (i > 0)
-                            const Divider(
-                              height: 1,
-                              indent: 14,
-                              endIndent: 14,
-                            ),
+                            const Divider(height: 1, indent: 14, endIndent: 14),
                           _NeedRow(
                             item: items[i],
                             onTap: () => onOpenItem(items[i].itemId),
@@ -439,17 +426,18 @@ class _NeedRow extends StatelessWidget {
     final l10n = context.l10n;
     final locale = context.intlLocale;
     final theme = Theme.of(context);
-    String qty(int milli) => formatQuantity(
-          milli,
-          locale,
-          allowsFraction: item.allowsFraction,
-        );
-    String withUnit(int milli) => '${qty(milli)} ${item.unitLabel}';
+    String withUnit(int milli) => formatQuantityWithUnit(
+      milli,
+      locale,
+      allowsFraction: item.allowsFraction,
+      unitLabel: item.unitLabel,
+      unitPluralLabel: item.unitPluralLabel,
+    );
     final needed = withUnit(item.neededMilli);
-    final reserved = qty(item.reservedMilli);
+    final reserved = withUnit(item.reservedMilli);
     final missingQty = withUnit(item.missingMilli);
     final cookQty = withUnit(item.toCookMilli);
-    final reservedQty = withUnit(item.reservedMilli);
+    final reservedQty = reserved;
 
     return InkWell(
       onTap: onTap,
@@ -516,28 +504,23 @@ class _NeedRow extends StatelessWidget {
                 children: [
                   if (item.missingMilli > 0)
                     StatusChip(
-                      label: l10n.tr(
-                        'inventory.needs_missing',
-                        {'qty': missingQty},
-                      ),
+                      label: l10n.tr('inventory.needs_missing', {
+                        'qty': missingQty,
+                      }),
                       tone: BrandTone.terracotta,
                       icon: Icons.error_outline_rounded,
                     ),
                   if (item.toCookMilli > 0)
                     StatusChip(
-                      label: l10n.tr(
-                        'inventory.needs_cook',
-                        {'qty': cookQty},
-                      ),
+                      label: l10n.tr('inventory.needs_cook', {'qty': cookQty}),
                       tone: BrandTone.neutral,
                       icon: Icons.local_fire_department_outlined,
                     ),
                   if (item.reservedMilli > 0)
                     StatusChip(
-                      label: l10n.tr(
-                        'inventory.needs_reserved',
-                        {'qty': reservedQty},
-                      ),
+                      label: l10n.tr('inventory.needs_reserved', {
+                        'qty': reservedQty,
+                      }),
                       tone: BrandTone.honey,
                       icon: Icons.bookmark_added_outlined,
                     ),
@@ -565,8 +548,8 @@ class _ItemCard extends StatelessWidget {
     final availableColor = item.availableMilli > 0
         ? AppColors.sageDark
         : item.stockQtyMilli == 0
-            ? AppColors.terracotta
-            : AppColors.honey;
+        ? AppColors.terracotta
+        : AppColors.honey;
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),

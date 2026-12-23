@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/app_colors.dart';
 import '../../core/money.dart';
 import '../../core/ui_format.dart';
+import '../../core/units.dart';
 import '../../data/models.dart';
 import '../../data/shop_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -62,9 +63,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   }
 
   Future<void> _edit(StockItem item) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => ItemFormScreen(item: item)),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => ItemFormScreen(item: item)));
   }
 
   Future<void> _toggleArchive(StockItem item) async {
@@ -74,9 +75,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final confirmed = await showConfirmDialog(
       context,
       title: l10n.tr(
-        archiving
-            ? 'item.archive_confirm_title'
-            : 'item.restore_confirm_title',
+        archiving ? 'item.archive_confirm_title' : 'item.restore_confirm_title',
       ),
       message: l10n.tr(
         archiving ? 'item.archive_confirm_body' : 'item.restore_confirm_body',
@@ -168,7 +167,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                             ? Icons.unarchive_outlined
                             : Icons.archive_outlined,
                         label: l10n.tr(
-                          data.item.isArchived ? 'item.restore' : 'item.archive',
+                          data.item.isArchived
+                              ? 'item.restore'
+                              : 'item.archive',
                         ),
                       ),
                     ),
@@ -343,8 +344,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                             valueColor: item.availableMilli > 0
                                 ? AppColors.sageDark
                                 : item.stockQtyMilli == 0
-                                    ? AppColors.terracotta
-                                    : AppColors.honey,
+                                ? AppColors.terracotta
+                                : AppColors.honey,
                           ),
                         ),
                       ],
@@ -359,7 +360,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     ),
                     AmountRow(
                       label: l10n.tr('inventory.avg_cost'),
-                      caption: l10n.tr('inventory.per_unit', {'unit': item.unitLabel}),
+                      caption: l10n.tr('inventory.per_unit', {
+                        'unit': item.unitLabel,
+                      }),
                       value: item.stockQtyMilli == 0
                           ? '—'
                           : formatAverageUnitCost(
@@ -416,7 +419,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                   style: theme.textTheme.bodySmall!.copyWith(fontSize: 13),
                 ),
               ],
-              SectionHeader(l10n.tr('stock.reserved_for'), padding: const EdgeInsets.fromLTRB(2, 24, 2, 10)),
+              SectionHeader(
+                l10n.tr('stock.reserved_for'),
+                padding: const EdgeInsets.fromLTRB(2, 24, 2, 10),
+              ),
               if (data.allocations.isEmpty)
                 AppCard(
                   padding: const EdgeInsets.all(16),
@@ -435,6 +441,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                         _AllocationRow(
                           allocation: data.allocations[i],
                           unit: item.unitLabel,
+                          unitPlural: item.unitPluralLabel,
                           allowsFraction: item.allowsFraction,
                           onTap: () => _openOrder(data.allocations[i].orderId),
                         ),
@@ -442,7 +449,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     ],
                   ),
                 ),
-              SectionHeader(l10n.tr('stock.history'), padding: const EdgeInsets.fromLTRB(2, 24, 2, 10)),
+              SectionHeader(
+                l10n.tr('stock.history'),
+                padding: const EdgeInsets.fromLTRB(2, 24, 2, 10),
+              ),
               if (data.movements.isEmpty)
                 AppCard(
                   padding: const EdgeInsets.all(16),
@@ -457,10 +467,12 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                   child: Column(
                     children: [
                       for (var i = 0; i < data.movements.length; i++) ...[
-                        if (i > 0) const Divider(height: 1, indent: 14, endIndent: 14),
+                        if (i > 0)
+                          const Divider(height: 1, indent: 14, endIndent: 14),
                         _MovementRow(
                           movement: data.movements[i],
                           unit: item.unitLabel,
+                          unitPlural: item.unitPluralLabel,
                           allowsFraction: item.allowsFraction,
                           onTap: data.movements[i].orderId == null
                               ? null
@@ -535,12 +547,14 @@ class _AllocationRow extends StatelessWidget {
   const _AllocationRow({
     required this.allocation,
     required this.unit,
+    required this.unitPlural,
     required this.allowsFraction,
     required this.onTap,
   });
 
   final ItemAllocation allocation;
   final String unit;
+  final String unitPlural;
   final bool allowsFraction;
   final VoidCallback onTap;
 
@@ -592,11 +606,17 @@ class _AllocationRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              '${formatQuantity(allocation.quantityMilli, locale, allowsFraction: allowsFraction)} $unit',
+              formatQuantityWithUnit(
+                allocation.quantityMilli,
+                locale,
+                allowsFraction: allowsFraction,
+                unitLabel: unit,
+                unitPluralLabel: unitPlural,
+              ),
               style: Theme.of(context).textTheme.titleSmall!.copyWith(
-                    color: AppColors.honey,
-                    fontWeight: FontWeight.w700,
-                  ),
+                color: AppColors.honey,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(width: 2),
             const Icon(
@@ -615,12 +635,14 @@ class _MovementRow extends StatelessWidget {
   const _MovementRow({
     required this.movement,
     required this.unit,
+    required this.unitPlural,
     required this.allowsFraction,
     required this.onTap,
   });
 
   final ItemMovement movement;
   final String unit;
+  final String unitPlural;
   final bool allowsFraction;
   final VoidCallback? onTap;
 
@@ -655,8 +677,14 @@ class _MovementRow extends StatelessWidget {
     final note = movement.note?.trim();
     final subtitle = note == null || note.isEmpty ? date : '$date · $note';
     final positive = movement.quantityDeltaMilli >= 0;
-    final qtyText =
-        '${positive ? '+' : '−'}${formatQuantity(movement.quantityDeltaMilli.abs(), locale, allowsFraction: allowsFraction)} $unit';
+    final qtyText = formatQuantityWithUnit(
+      movement.quantityDeltaMilli,
+      locale,
+      allowsFraction: allowsFraction,
+      unitLabel: unit,
+      unitPluralLabel: unitPlural,
+      signed: true,
+    );
     final valueText = movement.valueDeltaCents == 0
         ? l10n.tr('stock.no_cost')
         : '${movement.valueDeltaCents > 0 ? '+' : '−'}${context.money(movement.valueDeltaCents.abs())}';
@@ -682,10 +710,7 @@ class _MovementRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.titleSmall,
-                  ),
+                  Text(title, style: theme.textTheme.titleSmall),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,

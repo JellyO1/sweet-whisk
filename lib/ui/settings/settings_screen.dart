@@ -7,6 +7,7 @@ import '../../core/app_colors.dart';
 import '../../core/app_exception.dart';
 import '../../core/ui_format.dart';
 import '../../l10n/app_localizations.dart';
+import '../../reminders/order_reminder_service.dart';
 import '../../state/app_state.dart';
 import '../helpers.dart';
 import '../widgets/app_card.dart';
@@ -24,6 +25,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _busy = false;
+  bool _reminderBusy = false;
 
   Future<void> _setLanguage(String setting) async {
     final state = context.read<AppState>();
@@ -33,6 +35,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (error) {
       if (!mounted) return;
       showErrorSnack(context, error);
+    }
+  }
+
+  Future<void> _setRemindersEnabled(bool enabled) async {
+    if (_reminderBusy) return;
+    final l10n = context.l10n;
+    final state = context.read<AppState>();
+    setState(() => _reminderBusy = true);
+    try {
+      final ok = await state.setOrderRemindersEnabled(enabled);
+      if (!mounted) return;
+      if (!ok) {
+        showAppSnack(
+          context,
+          l10n.tr('settings.reminders_denied'),
+          isError: true,
+        );
+      } else {
+        showAppSnack(
+          context,
+          l10n.tr(
+            enabled
+                ? 'settings.reminders_enabled_snack'
+                : 'settings.reminders_disabled_snack',
+          ),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      showErrorSnack(context, error);
+    } finally {
+      if (mounted) setState(() => _reminderBusy = false);
+    }
+  }
+
+  Future<void> _pickReminderTime(ReminderKind kind) async {
+    if (_reminderBusy) return;
+    final l10n = context.l10n;
+    final state = context.read<AppState>();
+    final minutes = kind == ReminderKind.dayBefore
+        ? state.reminderDayBeforeMinutes
+        : state.reminderDueDayMinutes;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
+      helpText: l10n.tr(
+        kind == ReminderKind.dayBefore
+            ? 'settings.reminders_day_before'
+            : 'settings.reminders_due_day',
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _reminderBusy = true);
+    try {
+      await state.setReminderTime(
+        kind: kind,
+        minutesFromMidnight: picked.hour * 60 + picked.minute,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showErrorSnack(context, error);
+    } finally {
+      if (mounted) setState(() => _reminderBusy = false);
     }
   }
 
@@ -260,6 +325,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
 
+                // Order reminders
+                SectionHeader(
+                  l10n.tr('settings.reminders_section'),
+                  padding: const EdgeInsets.fromLTRB(2, 24, 2, 10),
+                ),
+                AppCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      SwitchListTile(
+                        value: state.remindersEnabled,
+                        onChanged: _reminderBusy ? null : _setRemindersEnabled,
+                        contentPadding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+                        secondary: const Icon(
+                          Icons.notifications_active_outlined,
+                          color: AppColors.cocoa,
+                        ),
+                        title: Text(
+                          l10n.tr('settings.reminders_switch'),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            l10n.tr('settings.reminders_body'),
+                            style: theme.textTheme.bodySmall!.copyWith(
+                              height: 1.4,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1, indent: 14, endIndent: 14),
+                      _ReminderTimeRow(
+                        label: l10n.tr('settings.reminders_day_before'),
+                        time: _formatMinutes(state.reminderDayBeforeMinutes),
+                        enabled: !_reminderBusy,
+                        onTap: () => _pickReminderTime(ReminderKind.dayBefore),
+                      ),
+                      const Divider(height: 1, indent: 14, endIndent: 14),
+                      _ReminderTimeRow(
+                        label: l10n.tr('settings.reminders_due_day'),
+                        time: _formatMinutes(state.reminderDueDayMinutes),
+                        enabled: !_reminderBusy,
+                        onTap: () => _pickReminderTime(ReminderKind.dueDay),
+                      ),
+                    ],
+                  ),
+                ),
+
                 // Backup
                 SectionHeader(
                   l10n.tr('settings.backup_section'),
@@ -403,6 +518,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 }
+
+class _ReminderTimeRow extends StatelessWidget {
+  const _ReminderTimeRow({
+    required this.label,
+    required this.time,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final String time;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: enabled ? onTap : null,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.55,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.schedule_rounded,
+                size: 20,
+                color: AppColors.muted,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.bodyLarge!.copyWith(
+                    color: AppColors.cocoa,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.creamDeep,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  time,
+                  style: theme.textTheme.titleSmall!.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: AppColors.cocoa,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: AppColors.muted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _formatMinutes(int minutes) =>
+    '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
 
 class _LanguageRow extends StatelessWidget {
   const _LanguageRow({

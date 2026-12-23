@@ -26,6 +26,7 @@ Future<void> seedSingleCookieDemo(
       name: t('Chocolate chip cookies', 'Cookies de chocolate'),
       category: ItemCategory.cookie,
       unitLabel: t('cookie', 'unidade'),
+      unitPluralLabel: t('cookies', 'unidades'),
       allowsFraction: false,
       defaultPriceCents: 150,
     ),
@@ -35,6 +36,7 @@ Future<void> seedSingleCookieDemo(
       name: t('Oat & raisin cookies', 'Cookies de aveia e passas'),
       category: ItemCategory.cookie,
       unitLabel: t('cookie', 'unidade'),
+      unitPluralLabel: t('cookies', 'unidades'),
       allowsFraction: false,
       defaultPriceCents: 160,
     ),
@@ -44,6 +46,7 @@ Future<void> seedSingleCookieDemo(
       name: t('Double chocolate cookies', 'Cookies de chocolate duplo'),
       category: ItemCategory.cookie,
       unitLabel: t('cookie', 'unidade'),
+      unitPluralLabel: t('cookies', 'unidades'),
       allowsFraction: false,
       defaultPriceCents: 180,
     ),
@@ -55,7 +58,10 @@ Future<void> seedSingleCookieDemo(
     quantityMilli: 24000,
     totalCostCents: 1800,
     addedOn: DateTime(2026, 12, 9),
-    note: t('First bake: 24 cookies for €18.00', 'Primeira fornada: 24 cookies por 18,00 €'),
+    note: t(
+      'First bake: 24 cookies for €18.00',
+      'Primeira fornada: 24 cookies por 18,00 €',
+    ),
   );
   await repo.addStock(
     oatId,
@@ -77,7 +83,10 @@ Future<void> seedSingleCookieDemo(
     quantityMilli: 24000,
     totalCostCents: 2160,
     addedOn: DateTime(2026, 12, 17),
-    note: t('Second bake: 24 cookies for €21.60', 'Segunda fornada: 24 cookies por 21,60 €'),
+    note: t(
+      'Second bake: 24 cookies for €21.60',
+      'Segunda fornada: 24 cookies por 21,60 €',
+    ),
   );
   at(12, 18, 9);
   await repo.addStock(
@@ -85,7 +94,10 @@ Future<void> seedSingleCookieDemo(
     quantityMilli: 12000,
     totalCostCents: 1440,
     addedOn: DateTime(2026, 12, 18),
-    note: t('Second bake: 12 cookies for €14.40', 'Segunda fornada: 12 cookies por 14,40 €'),
+    note: t(
+      'Second bake: 12 cookies for €14.40',
+      'Segunda fornada: 12 cookies por 14,40 €',
+    ),
   );
 
   // #0001 — closed, delivered 12 Dec. All quantities are individual cookies.
@@ -100,7 +112,11 @@ Future<void> seedSingleCookieDemo(
         'Encomenda de aniversário. Recolha no sábado de manhã.',
       ),
       lines: [
-        OrderLineDraft(itemId: chocChipId, quantityMilli: 12000, unitPriceCents: 150),
+        OrderLineDraft(
+          itemId: chocChipId,
+          quantityMilli: 12000,
+          unitPriceCents: 150,
+        ),
         OrderLineDraft(itemId: oatId, quantityMilli: 6000, unitPriceCents: 160),
       ],
     ),
@@ -109,8 +125,16 @@ Future<void> seedSingleCookieDemo(
   await repo.setLineAllocation(detail.lines[0].id, 12000);
   await repo.setLineAllocation(detail.lines[1].id, 6000);
   at(12, 12, 10, 15);
-  await repo.deliverLine(detail.lines[0].id, quantityMilli: 12000, fulfilledOn: DateTime(2026, 12, 12));
-  await repo.deliverLine(detail.lines[1].id, quantityMilli: 6000, fulfilledOn: DateTime(2026, 12, 12));
+  await repo.deliverLine(
+    detail.lines[0].id,
+    quantityMilli: 12000,
+    fulfilledOn: DateTime(2026, 12, 12),
+  );
+  await repo.deliverLine(
+    detail.lines[1].id,
+    quantityMilli: 6000,
+    fulfilledOn: DateTime(2026, 12, 12),
+  );
   await repo.closeOrder(order1);
 
   // #0002 — closed, delivered 18 Dec.
@@ -123,8 +147,16 @@ Future<void> seedSingleCookieDemo(
       contactName: 'Rui Costa',
       contactPhone: '+351 912 345 678',
       lines: [
-        OrderLineDraft(itemId: doubleChocId, quantityMilli: 6000, unitPriceCents: 180),
-        OrderLineDraft(itemId: chocChipId, quantityMilli: 6000, unitPriceCents: 150),
+        OrderLineDraft(
+          itemId: doubleChocId,
+          quantityMilli: 6000,
+          unitPriceCents: 180,
+        ),
+        OrderLineDraft(
+          itemId: chocChipId,
+          quantityMilli: 6000,
+          unitPriceCents: 150,
+        ),
       ],
     ),
   );
@@ -132,8 +164,16 @@ Future<void> seedSingleCookieDemo(
   await repo.setLineAllocation(detail.lines[0].id, 6000);
   await repo.setLineAllocation(detail.lines[1].id, 6000);
   at(12, 18, 17, 20);
-  await repo.deliverLine(detail.lines[0].id, quantityMilli: 6000, fulfilledOn: DateTime(2026, 12, 18));
-  await repo.deliverLine(detail.lines[1].id, quantityMilli: 6000, fulfilledOn: DateTime(2026, 12, 18));
+  await repo.deliverLine(
+    detail.lines[0].id,
+    quantityMilli: 6000,
+    fulfilledOn: DateTime(2026, 12, 18),
+  );
+  await repo.deliverLine(
+    detail.lines[1].id,
+    quantityMilli: 6000,
+    fulfilledOn: DateTime(2026, 12, 18),
+  );
   await repo.closeOrder(order2);
 
   // #0003 — open, partially delivered on 20 Dec, due today (21 Dec).
@@ -148,8 +188,16 @@ Future<void> seedSingleCookieDemo(
         'Encomenda para festa: 24 cookies de chocolate e 12 de chocolate duplo.',
       ),
       lines: [
-        OrderLineDraft(itemId: chocChipId, quantityMilli: 24000, unitPriceCents: 150),
-        OrderLineDraft(itemId: doubleChocId, quantityMilli: 12000, unitPriceCents: 180),
+        OrderLineDraft(
+          itemId: chocChipId,
+          quantityMilli: 24000,
+          unitPriceCents: 150,
+        ),
+        OrderLineDraft(
+          itemId: doubleChocId,
+          quantityMilli: 12000,
+          unitPriceCents: 180,
+        ),
       ],
     ),
   );
@@ -157,8 +205,16 @@ Future<void> seedSingleCookieDemo(
   await repo.setLineAllocation(detail.lines[0].id, 24000);
   await repo.setLineAllocation(detail.lines[1].id, 12000);
   at(12, 20, 16, 20);
-  await repo.deliverLine(detail.lines[0].id, quantityMilli: 12000, fulfilledOn: DateTime(2026, 12, 20));
-  await repo.deliverLine(detail.lines[1].id, quantityMilli: 12000, fulfilledOn: DateTime(2026, 12, 20));
+  await repo.deliverLine(
+    detail.lines[0].id,
+    quantityMilli: 12000,
+    fulfilledOn: DateTime(2026, 12, 20),
+  );
+  await repo.deliverLine(
+    detail.lines[1].id,
+    quantityMilli: 12000,
+    fulfilledOn: DateTime(2026, 12, 20),
+  );
 
   // #0004 — upcoming open order with all cookies reserved, none delivered yet.
   at(12, 18, 9);
@@ -169,7 +225,11 @@ Future<void> seedSingleCookieDemo(
       instagramHandle: '@tiago.makes',
       lines: [
         OrderLineDraft(itemId: oatId, quantityMilli: 6000, unitPriceCents: 160),
-        OrderLineDraft(itemId: doubleChocId, quantityMilli: 6000, unitPriceCents: 180),
+        OrderLineDraft(
+          itemId: doubleChocId,
+          quantityMilli: 6000,
+          unitPriceCents: 180,
+        ),
       ],
     ),
   );

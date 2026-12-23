@@ -61,8 +61,19 @@ int? parseMoneyToCents(String input) {
   return cents;
 }
 
-/// Formats cents for an editable field: `12.50` (no symbol, dot decimal).
-String moneyToInput(int cents) => (cents / 100).toStringAsFixed(2);
+/// Returns the decimal separator used by prefilled numeric inputs for
+/// [locale]. Both English and Portuguese parsing accepts either separator.
+String decimalSeparatorForLocale(String locale) =>
+    locale.toLowerCase().startsWith('pt') ? ',' : '.';
+
+/// Formats cents for an editable field: `12.50` in English, `12,50` in
+/// Portuguese (no currency symbol).
+String moneyToInput(int cents, {String decimalSeparator = '.'}) {
+  final text = (cents / 100).toStringAsFixed(2);
+  return decimalSeparator == '.'
+      ? text
+      : text.replaceFirst('.', decimalSeparator);
+}
 
 String formatMoney(int cents, String locale) {
   final formatter = NumberFormat.currency(locale: locale, symbol: '€');
@@ -86,7 +97,11 @@ String formatQuantityPlain(int milli) {
 }
 
 /// Formats a quantity with locale-aware grouping and decimal separator.
-String formatQuantity(int milli, String locale, {required bool allowsFraction}) {
+String formatQuantity(
+  int milli,
+  String locale, {
+  required bool allowsFraction,
+}) {
   final sign = milli < 0 ? '-' : '';
   final abs = milli.abs();
   final whole = abs ~/ kMilli;
@@ -126,9 +141,16 @@ bool hasFractionalPart(String input) {
   return milli != null && milli % kMilli != 0;
 }
 
-String quantityToInput(int milli, {required bool allowsFraction}) {
+String quantityToInput(
+  int milli, {
+  required bool allowsFraction,
+  String decimalSeparator = '.',
+}) {
   if (!allowsFraction) return (milli ~/ kMilli).toString();
-  return formatQuantityPlain(milli);
+  final text = formatQuantityPlain(milli);
+  return decimalSeparator == '.'
+      ? text
+      : text.replaceFirst('.', decimalSeparator);
 }
 
 /// Average unit cost as a currency amount, for display only.
@@ -141,8 +163,10 @@ String formatAverageUnitCost(
     return NumberFormat.currency(locale: locale, symbol: '€').format(0);
   }
   final units = stockQtyMilli / kMilli;
-  return NumberFormat.currency(locale: locale, symbol: '€')
-      .format((stockValueCents / 100) / units);
+  return NumberFormat.currency(
+    locale: locale,
+    symbol: '€',
+  ).format((stockValueCents / 100) / units);
 }
 
 /// Average unit cost using a dot decimal and up to 4 decimals, for CSV.
@@ -156,6 +180,9 @@ String formatAverageUnitCostPlain(int stockValueCents, int stockQtyMilli) {
 }
 
 String formatPercent(double value, String locale) {
-  final formatter = NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: 1);
+  final formatter = NumberFormat.decimalPatternDigits(
+    locale: locale,
+    decimalDigits: 1,
+  );
   return '${formatter.format(value)}%';
 }
