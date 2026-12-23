@@ -13,25 +13,28 @@ It runs on **Android and iPhone**, keeps all shop data offline on the phone, sup
 
 More screenshots — calendar, item detail, totals, settings, onboarding and Portuguese screens — are in [`docs/screenshots`](docs/screenshots).
 
-A dedicated set showing **cookies sold individually** (unit = cookie/unidade, with English and Portuguese versions and a zipped copy) is in [`docs/screenshots/single-cookies`](docs/screenshots/single-cookies).
+A dedicated set showing **cookies sold individually** (unit = cookie/cookies, Portuguese unidade/unidades, with English and Portuguese versions and a zipped copy) is in [`docs/screenshots/single-cookies`](docs/screenshots/single-cookies).
 
 ---
 
 ## What it does
 
-- **Inventory** — create each cookie, cake or batter you make as a stock item with its own unit (dozen, cake, litre, box…). The app shows **on hand**, **reserved** and **available** quantities, stock value and weighted-average cost. You can allow decimal quantities for things sold by weight or volume.
+- **Inventory** — create each cookie, cake or batter you make as a stock item with its own unit (dozen, cake, litre, box…) and an optional plural unit (dozens, cakes, litres, boxes…) used automatically for quantities other than one. The app shows **on hand**, **reserved** and **available** quantities, stock value and weighted-average cost. You can allow decimal quantities for things sold by weight or volume.
 - **Open order needs** — on-hand stock is ready or frozen dough that still needs cooking, while reserved stock is cooked and awaiting delivery. The Inventory overview splits each item's undelivered open-order quantity into what is **missing from inventory** (not on hand yet), what is **to cook** from available dough, and what is already **reserved** (cooked but not yet delivered) — for example 2 dozen missing, 3 dozen to cook and 4 dozen reserved. It updates as stock is added, reservations change and deliveries are recorded, and confirms when nothing remains to cook, add or deliver. The card header stays in place while its rows animate closed and reopen.
 - **Stock in and corrections** — add stock with a quantity, total cost and date. A count correction fixes counting mistakes without affecting profit. Unused items can be archived and restored; items used by past orders stay in history.
-- **Orders** — create an order with a due date, optional customer name, optional phone contact and optional Instagram handle. Each line tracks **ordered**, **reserved**, **delivered** and **remaining** quantities.
+- **Orders** — create an order with a due date, optional customer name, optional phone contact and optional Instagram handle. Each line tracks **ordered**, **reserved**, **delivered** and **remaining** quantities. A **Previous customer** picker on new orders fills only the customer and contact fields.
+- **Repeat orders** — start a new order from an old one with the customer/contact/Instagram, active items and previous quantities and prices copied from it. The due date defaults to seven days from today, notes stay empty, no reservations are copied, archived items are left out with a notice, and the old order is untouched. When an item's current default price differs from the copied price, the new form shows it as a hint.
+- **Order reminders** — opt-in local reminders for open orders that still have items to deliver: by default at **18:00 the day before** and **08:00 on the due date**, both editable in Settings. Notifications are scheduled on the phone with no account or internet, use inexact battery-friendly alarms (no exact-alarm permission), reschedule after order changes, language or timezone changes, restores and restarts, and tapping one opens that order. Closed, cancelled and fully delivered orders never notify.
+- **Shareable order summary** — from any non-cancelled order, preview and share a branded customer-facing summary as a **PDF** or **portrait image** through the system share sheet. It includes the customer/Instagram, items, quantities with singular/plural units, unit prices, line totals, per-line delivery status and total (with delivered so far/remaining for partial open orders). Order notes are off by default, the summary language toggles between English and Portuguese (defaulting to the app language), and stock costs, profit and reservations are never shown.
 - **Reservations** — reserve available stock for a line, change the reservation or release it. Reserved stock stays on hand but is no longer available to other orders.
 - **Partial deliveries** — record a delivery for any quantity up to the line's own reservation plus stock not reserved by other orders. The remaining quantity updates immediately, so partially fulfilled orders and what is still needed are always visible.
 - **Order closure** — close an order when everything is delivered, close it with a remainder (releasing reservations; only delivered items count), or cancel it while it has no deliveries. Open orders can be edited and the last delivery can be undone. Closed and cancelled orders are read-only.
 - **Order profit** — every order shows its actual delivered sales and cost, the estimated cost to finish outstanding items, profit so far and projected profit. Closed orders show final figures.
 - **Calendar** — a Monday-first monthly calendar placing each order on its due date, with status dots, overdue highlighting and the selected day's orders underneath.
 - **Monthly reports** — sales, cost of goods, gross profit, margin and a per-item breakdown. Figures are counted on the day items are **delivered**, not when the order is due. Open orders only count once items are delivered.
-- **Languages** — complete English and Portuguese (Portugal) interfaces, switchable individually or following the device language. Dates, numbers and currency follow the locale.
+- **Languages** — complete English and Portuguese (Portugal) interfaces, switchable individually or following the device language. Dates, numbers and currency follow the locale; prefilled numeric inputs use the locale's decimal separator (`12,50` and `1,5` in Portuguese, `12.50` and `1.5` in English) and both separators are accepted when typing.
 - **Contacts and Instagram** — link an order to a phone contact using the system contact picker (saving a local snapshot of name and number) and/or store an Instagram handle that opens the profile externally. No Instagram login, API lookup or scraping is involved.
-- **Backup and restore** — create a single versioned JSON backup and restore it through the system share sheet and file picker. Restoring validates the file and replaces all data only after confirmation.
+- **Backup and restore** — create a single versioned JSON backup (format v2) and restore it through the system share sheet and file picker. Restoring validates the file and replaces all data only after confirmation. Existing v1 backups remain accepted and gain plural unit labels from their singular labels.
 - **CSV exports** — orders (one row per order line), inventory and monthly figures, ready for Excel, Numbers or Google Sheets.
 - **Android app updates** — Settings → App updates checks the public GitHub releases, shows release notes, downloads the APK with progress and verifies its SHA-256 checksum before opening Android’s installer. An optional daily automatic check shows a dot on the Settings tab when an update is waiting.
 
@@ -39,11 +42,11 @@ All shop data lives in a local SQLite database on the phone. There is no account
 
 ---
 
-## How the v1 numbers work
+## How the numbers work
 
 ### Weighted-average stock cost
 
-Stock items are the things you create directly — there is no recipe or ingredient layer in v1. Each item has one stock pool: quantity on hand and total value on hand.
+Stock items are the things you create directly — there is no recipe or ingredient layer. Each item has one stock pool: quantity on hand and total value on hand.
 
 - Adding stock blends its total cost into the pool. Example: 12 cookies costing €12, followed by 12 costing €24, leaves 24 cookies worth €36 — an average of **€1.50 each**.
 - Delivering stock consumes value in proportion to the quantity taken. Selling 12 of those cookies records **€18** cost; the other 12 remain worth €18.
@@ -70,7 +73,7 @@ Open ──► (record deliveries, can be partial) ──► Close            (a
 
 - A correction sets the actual on-hand quantity. Stock value is adjusted in proportion to the quantity change at the current average cost, so average cost stays the same.
 - Corrections cannot reduce stock below what is reserved for open orders.
-- Corrections are recorded in stock history but are **not** part of order cost or monthly profit in v1.
+- Corrections are recorded in stock history but are **not** part of order cost or monthly profit.
 
 ### Monthly profit
 
@@ -78,7 +81,7 @@ Open ──► (record deliveries, can be partial) ──► Close            (a
 - **Cost of goods** = sum of stock cost recorded on those fulfilment records. If a batch was recorded with zero cost, its deliveries carry zero cost.
 - **Gross profit** = sales − cost. **Margin** = profit ÷ sales.
 - An order with deliveries in more than one month is split naturally across those months.
-- Deliberately outside v1: recipes/bill of materials, ingredient tracking, waste logging, rent/labour/overheads, VAT, discounts, delivery fees, payment/deposit tracking, push notifications and cloud sync. Prices are entered per order line and treated as flat sales amounts.
+- Deliberately outside the app: recipes/bill of materials, ingredient tracking, waste logging, rent/labour/overheads, VAT, discounts, delivery fees, payment/deposit tracking, push/cloud notifications and cloud sync. Order reminders are local on-device notifications, not push messages. Prices are entered per order line and treated as flat sales amounts.
 
 ---
 
@@ -112,27 +115,32 @@ The visual identity comes from the supplied **Sweet Whisk by Laura** logo:
 - **intl** for pt-PT/en date, number and currency formatting
 - **flutter_svg** for brand assets
 - **http** and **crypto** for GitHub release checks, APK download and SHA-256 verification
+- **flutter_local_notifications**, **timezone** and **flutter_timezone** for local order reminders
+- **pdf** for the branded order summary PDF (Fraunces, DM Sans and the logo are bundled offline)
 - **flutter_contacts**, **url_launcher**, **share_plus**, **file_picker**, **path_provider**, **package_info_plus** for device features
 
 ```
 lib/
   main.dart, app.dart          app bootstrap, MaterialApp, locale and theme
-  core/                        palette, theme, date/money/quantity helpers, exceptions
+  core/                        palette, theme, date/money/quantity/unit helpers, exceptions
+  summary/                     customer-facing order summary content and branded PDF builder
+  reminders/                   order reminder interface and local notification implementation
   data/
-    app_database.dart          schema and migrations (version 1)
+    app_database.dart          schema and migrations (version 2)
     models.dart                immutable domain models and derivations
     shop_repository.dart       transactional stock, order, report and backup operations
     backup_codec.dart          backup parsing, validation and integrity checks
     csv_exporter.dart          localized CSV builders
-  services/device_services.dart  thin boundary around contacts, files, sharing, links and the APK installer channel
+  services/device_services.dart  thin boundary around contacts, files, text/binary sharing, links and the APK installer channel
   updates/
     update_service.dart        update model, service interface and unsupported fallback
     github_update_service.dart GitHub release parsing, APK download and checksum verification
-  state/app_state.dart         data revision, language, backup/export and updater state machine
+  state/app_state.dart         data revision, language, backup/export, order reminders and updater state machine
   l10n/                        English and pt-PT catalogues + Localizations delegate
   ui/
     home_shell.dart            5-tab shell (Orders, Calendar, Inventory, Reports, Settings), self-update badge and launch check
-    orders/, inventory/, calendar/, reports/, settings/, widgets/
+    orders/                    list, detail, form (new/edit/repeat), reserves/deliveries and summary preview
+    inventory/, calendar/, reports/, settings/, widgets/
     settings/updates_section.dart  Android-only updates card
 assets/
   brand/                       cleaned logo, derived emblem, launcher/splash sources
@@ -173,16 +181,19 @@ fvm flutter test
 - weighted-average costing, rounding and proportional pool consumption;
 - open-order needs for missing, to-cook and reserved cooked stock across deliveries and reservations;
 - allocations, reservation guards, partial deliveries, undo, close/close-with-remainder/cancel and edits;
-- stock corrections, archiving, fractional units and restoring archived items;
+- stock corrections, archiving, fractional units, plural unit labels and restoring archived items;
+- locale-aware prefilled numbers (comma/dot) and schema v1 → v2 item migration;
 - monthly and per-item reports across month boundaries;
-- backup round-trip, tampered/inconsistent backup rejection and replace-only restore;
+- order reminder rules (open orders with remaining items only, day-before/due-day times, localization, permission denial/rollback, reschedules on mutations/language/restore/resume/restart and tap payloads);
+- order summary content, branded PDF generation in both languages and portrait PNG capture, plus repeat-order/previous-customer flows;
+- backup round-trip, v1 backup compatibility, reminder setting validation, tampered/inconsistent backup rejection and replace-only restore;
 - localized CSV output;
 - GitHub release parsing, version comparison, checksum verification, download errors and storage failures;
 - updater state: manual checks, daily automatic checks, download/install permission flow, retries and Portuguese/English labels;
 - English/Portuguese key and placeholder parity;
-- widget flows: onboarding, item creation, language switching, stock sheets, full order lifecycle with totals, undo, backup/restore preview and CSV export buttons, plus a small-phone/larger-text layout pass.
+- widget flows: onboarding, item creation, language switching, stock sheets, full order lifecycle with totals, undo, backup/restore preview and CSV export buttons, reminder settings and tap navigation, repeat orders, previous customer picker, summary preview/PDF/image sharing, locale prefills, plus a small-phone/larger-text layout pass.
 
-Tests use in-memory SQLite (`sqflite_common_ffi`, no-isolate mode) and fake device services for contacts, sharing, file picking and external links.
+Tests use in-memory SQLite (`sqflite_common_ffi`, no-isolate mode), fake device services for contacts, text/binary sharing, file picking and external links, and a fake order-reminder service.
 
 ### On-device smoke test
 
@@ -198,7 +209,7 @@ The integration test runs the app with real SQLite and platform plugins against 
 
 ## Building for Android
 
-The project uses Gradle wrapper 9.5.0, Android Gradle Plugin 9.3.1 and Kotlin 2.4.20 (the Flutter 3.50 Android toolchain). It requires **JDK 17–24**. On this machine Android Studio's bundled JBR is JDK 25; the build is verified with the installed JDK 21:
+The project uses Gradle wrapper 9.5.0, Android Gradle Plugin 9.3.1 and Kotlin 2.4.20 (the Flutter 3.50 Android toolchain), compiles against Android SDK 37 with core library desugaring as required by `flutter_local_notifications`, and requires **JDK 17–24**. On this machine Android Studio's bundled JBR is JDK 25; the build is verified with the installed JDK 21:
 
 ```bash
 fvm flutter config --jdk-dir=/usr/lib/jvm/java-21-openjdk
@@ -212,14 +223,16 @@ The release manifest declares:
 - `READ_CONTACTS` — optionally attach a phone number from the system contact picker; if declined, the picker falls back to name only.
 - `INTERNET` — check `api.github.com` and download release APKs from `github.com`.
 - `REQUEST_INSTALL_PACKAGES` — hand a verified update to Android's package installer. Distribution through GitHub Releases is a sideload flow; Google Play restricts this permission, so a Play Store release would need a different update mechanism.
+- `POST_NOTIFICATIONS` — ask Android 13+ for notification permission when order reminders are switched on.
+- `RECEIVE_BOOT_COMPLETED` — lets scheduled order reminders be restored after a reboot. The app does **not** request `SCHEDULE_EXACT_ALARM` or `USE_EXACT_ALARM`; reminders use inexact alarms.
 
 The app icon and native splash were generated with `flutter_launcher_icons`; the native splash assets are checked in and no runtime splash plugin is needed.
 
 ### Releases and GitHub Actions
 
-Pushing a tag such as `v1.1.0` runs [`android-release.yml`](.github/workflows/android-release.yml):
+Pushing a tag such as `v1.2.0` runs [`android-release.yml`](.github/workflows/android-release.yml):
 
-1. checks the tag matches `version:` in `pubspec.yaml` (for example `1.1.0+2` ↔ `v1.1.0`);
+1. checks the tag matches `version:` in `pubspec.yaml` (for example `1.2.0+4` ↔ `v1.2.0`);
 2. installs JDK 21 and Flutter 3.50.4, runs `flutter analyze --no-fatal-infos` and `flutter test`;
 3. writes the release keystore and `android/key.properties` from four repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`;
 4. builds a universal signed release APK and publishes a GitHub Release with:
@@ -233,8 +246,8 @@ To cut a release:
 
 ```bash
 # bump the version name and build number in pubspec.yaml, add release notes
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.2.0
+git push origin v1.2.0
 gh run watch
 ```
 
@@ -265,7 +278,7 @@ open ios/Runner.xcworkspace     # set your team/bundle identifier, then run
 flutter build ipa
 ```
 
-Real-device checks to do on iPhone: contact picker, share sheet for backup/CSV and external Instagram/phone links. All three are wrapped in `DeviceServices`, so behavior is consistent with Android, but plugin behavior should be verified on hardware.
+Real-device checks to do on iPhone: contact picker, share sheet for backup/CSV/order summary PDF and image, external Instagram/phone links, and enabling order reminders (notification permission prompt, background delivery and tap-to-open). These are wrapped through `DeviceServices` and the reminder service interface, so behavior is consistent with Android, but plugin behavior should be verified on hardware.
 
 ---
 
@@ -276,7 +289,7 @@ Backup files are readable JSON:
 ```json
 {
   "format": "sweet-whisk-backup",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "exportedAt": "2026-12-21T10:30:00.000Z",
   "data": {
     "items": [],
@@ -290,7 +303,7 @@ Backup files are readable JSON:
 }
 ```
 
-Files are named `sweet-whisk-backup-YYYY-MM-DD.json`. Restore checks the envelope, columns, types, foreign keys and business invariants (for example that stock quantity equals additions plus corrections minus deliveries, that values reconcile, and that fulfilled quantities match delivery records) **before** changing anything. Restore replaces all tables transactionally and updates the in-app language if the backup contains a language preference.
+Files are named `sweet-whisk-backup-YYYY-MM-DD.json`. Format v2 adds `unit_label_plural` to items and includes order reminder settings (`order_reminders_enabled`, `order_reminders_day_before_minutes`, `order_reminders_due_day_minutes`). Version 1 backups are still accepted: their items are given a plural label equal to the singular one. Restore checks the envelope, columns, types, foreign keys, reminder setting ranges and business invariants (for example that stock quantity equals additions plus corrections minus deliveries, that values reconcile, and that fulfilled quantities match delivery records) **before** changing anything. Restore replaces all tables transactionally, cancels stale scheduled reminders and reschedules them for the restored data, and updates the in-app language if the backup contains a language preference.
 
 Backups are **not encrypted** and include customer contact snapshots/Instagram handles; keep them somewhere safe. CSV files are for spreadsheets only and cannot be restored.
 
@@ -312,5 +325,6 @@ All CSVs use UTF-8 with BOM (for Excel), CRLF line endings, RFC 4180 quoting, IS
 - **iPhone packaging is deferred** as agreed; see the build notes above. The in-app updater is Android-only and hidden on iPhone.
 - **In-app updates use GitHub Releases on Android only.** Release checks require an internet connection; tag pushes publish immediately after CI passes. Pre-release tags are ignored by the stable updater channel.
 - The application ID remains `com.sweetwhisk.sweet_whisk`; changing it would break the Android update path.
-- Real-device testing is still recommended for the contact picker permission flow and share sheet/file picker on both platforms.
-- Not in v1 by design: recipes/ingredients, waste/overhead accounting, VAT, payments/deposits, discounts/fees, automatic scheduled backups, notifications and photo attachments.
+- Real-device testing is still recommended for the contact picker permission flow, notification permission/delivery and share sheet/file picker on both platforms.
+- Order reminders are local to each phone and intentionally inexact (battery-friendly), so delivery can drift slightly; they are not push notifications and do not sync between devices.
+- Not in the app by design: recipes/ingredients, waste/overhead accounting, VAT, payments/deposits, discounts/fees, automatic scheduled backups, push/cloud notifications and photo attachments.

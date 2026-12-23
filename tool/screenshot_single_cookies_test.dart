@@ -44,7 +44,7 @@ Future<void> _generate(WidgetTester tester, String language) async {
 
   // Inventory item -> edit form (shows unit, decimals switch, default price).
   await _tapTab(tester, invTab);
-  await tester.tap(find.text(itemName));
+  await tester.tap(find.text(itemName).last);
   await tester.pumpAndSettle();
   await tester.tap(find.byIcon(Icons.more_horiz_rounded));
   await tester.pumpAndSettle();
