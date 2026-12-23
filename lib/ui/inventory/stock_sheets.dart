@@ -82,6 +82,7 @@ class _AddStockSheetState extends State<_AddStockSheet> {
   final _cost = TextEditingController();
   final _note = TextEditingController();
   late DateTime _date;
+  bool _perUnit = false;
   bool _busy = false;
   String? _error;
 
@@ -120,8 +121,9 @@ class _AddStockSheetState extends State<_AddStockSheet> {
       _qty.text,
       allowsFraction: widget.item.allowsFraction,
     );
-    final cost = parseMoneyToCents(_cost.text);
-    if (qty == null || qty <= 0 || cost == null) return;
+    final costInput = parseMoneyToCents(_cost.text);
+    if (qty == null || qty <= 0 || costInput == null) return;
+    final totalCost = _perUnit ? lineAmountCents(costInput, qty) : costInput;
     final state = context.read<AppState>();
     setState(() {
       _busy = true;
@@ -132,7 +134,7 @@ class _AddStockSheetState extends State<_AddStockSheet> {
         () => state.repository.addStock(
           widget.item.id,
           quantityMilli: qty,
-          totalCostCents: cost,
+          totalCostCents: totalCost,
           addedOn: _date,
           note: _note.text,
         ),
@@ -155,6 +157,18 @@ class _AddStockSheetState extends State<_AddStockSheet> {
     final locale = context.intlLocale;
     final separator = decimalSeparatorForLocale(locale);
     final item = widget.item;
+    final quantityMilli = parseQuantityToMilli(
+      _qty.text,
+      allowsFraction: item.allowsFraction,
+    );
+    final unitCostCents = parseMoneyToCents(_cost.text);
+    final computedTotal =
+        _perUnit &&
+            quantityMilli != null &&
+            quantityMilli > 0 &&
+            unitCostCents != null
+        ? lineAmountCents(unitCostCents, quantityMilli)
+        : null;
     return AppSheet(
       title: l10n.tr('stock.add_title'),
       subtitle: '${item.name} · ${item.unitLabel}',
@@ -191,8 +205,28 @@ class _AddStockSheetState extends State<_AddStockSheet> {
                 if (qty <= 0) return l10n.tr('validation.quantity_positive');
                 return null;
               },
+              onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 14),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  label: Text(l10n.tr('stock.cost_mode_total')),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: Text(l10n.tr('stock.cost_mode_unit')),
+                ),
+              ],
+              selected: {_perUnit},
+              onSelectionChanged: _busy
+                  ? null
+                  : (selection) => setState(() => _perUnit = selection.first),
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            ),
+            const SizedBox(height: 10),
             TextFormField(
               controller: _cost,
               keyboardType: const TextInputType.numberWithOptions(
@@ -200,9 +234,17 @@ class _AddStockSheetState extends State<_AddStockSheet> {
               ),
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
-                labelText: l10n.tr('stock.total_cost'),
+                labelText: l10n.tr(
+                  _perUnit ? 'stock.cost_per_unit' : 'stock.total_cost',
+                ),
                 hintText: '0${separator}00',
-                helperText: l10n.tr('stock.total_cost_helper'),
+                helperText: _perUnit
+                    ? (computedTotal != null
+                          ? l10n.tr('stock.computed_total', {
+                              'amount': context.money(computedTotal),
+                            })
+                          : l10n.tr('stock.cost_per_unit_helper'))
+                    : l10n.tr('stock.total_cost_helper'),
                 helperMaxLines: 3,
                 prefixIcon: const Icon(Icons.euro_rounded),
               ),
@@ -212,6 +254,7 @@ class _AddStockSheetState extends State<_AddStockSheet> {
                 }
                 return null;
               },
+              onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 16),
             Text(l10n.tr('common.date'), style: theme.textTheme.titleSmall),

@@ -185,6 +185,99 @@ void main() {
     expect(find.text('Stock added'), findsWidgets);
   });
 
+  testWidgets('stock cost can be entered per unit with a computed total', (
+    tester,
+  ) async {
+    final h = await createHarness();
+    final itemId = await h.repo.createItem(
+      const StockItemDraft(
+        name: 'Lemonade',
+        category: ItemCategory.other,
+        unitLabel: 'litre',
+        unitPluralLabel: 'litres',
+        allowsFraction: true,
+      ),
+    );
+    await pumpApp(tester, h);
+    await _tapTab(tester, 'Inventory');
+    await tester.tap(find.text('Lemonade'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add stock'));
+    await tester.pumpAndSettle();
+
+    expect(_inSheet(find.text('Total cost')), findsOneWidget);
+    await tester.tap(_inSheet(find.text('Per unit')));
+    await tester.pumpAndSettle();
+    expect(_inSheet(find.text('Cost per unit')), findsOneWidget);
+    expect(_inSheet(find.text('Total cost')), findsNothing);
+
+    await tester.tap(_inSheet(find.text('Total')));
+    await tester.pumpAndSettle();
+    expect(_inSheet(find.text('Total cost')), findsOneWidget);
+    await tester.tap(_inSheet(find.text('Per unit')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      _inSheet(_textFieldWithLabel('Quantity added')),
+      '1.5',
+    );
+    await tester.enterText(
+      _inSheet(_textFieldWithLabel('Cost per unit')),
+      '1.11',
+    );
+    await tester.pump();
+    expect(_inSheet(find.text('Batch total: €1.67')), findsOneWidget);
+
+    await tester.tap(_inSheet(find.widgetWithText(FilledButton, 'Add stock')));
+    await tester.pumpAndSettle();
+    expect(find.text('Stock added.'), findsOneWidget);
+
+    final item = await h.repo.getItem(itemId);
+    expect(item.stockQtyMilli, 1500);
+    expect(item.stockValueCents, 167); // 1.5 × €1.11 rounded half up
+  });
+
+  testWidgets('per-unit cost rejects more than two decimals', (tester) async {
+    final h = await createHarness();
+    final itemId = await h.repo.createItem(
+      const StockItemDraft(
+        name: 'Fudge brownies',
+        category: ItemCategory.cookie,
+        unitLabel: 'box',
+        allowsFraction: false,
+        defaultPriceCents: 1500,
+      ),
+    );
+    await pumpApp(tester, h);
+    await _tapTab(tester, 'Inventory');
+    await tester.tap(find.text('Fudge brownies'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add stock'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(_inSheet(find.text('Per unit')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      _inSheet(_textFieldWithLabel('Quantity added')),
+      '2',
+    );
+    await tester.enterText(
+      _inSheet(_textFieldWithLabel('Cost per unit')),
+      '1.234',
+    );
+    await tester.pump();
+    expect(_inSheet(find.textContaining('Batch total:')), findsNothing);
+
+    await tester.tap(_inSheet(find.widgetWithText(FilledButton, 'Add stock')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid price'), findsOneWidget);
+    expect(find.text('Stock added.'), findsNothing);
+
+    final item = await h.repo.getItem(itemId);
+    expect(item.stockQtyMilli, 0);
+    expect(item.stockValueCents, 0);
+  });
+
   testWidgets('bottom sheets hug their content and stay bottom-anchored', (
     tester,
   ) async {

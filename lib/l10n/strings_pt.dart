@@ -137,9 +137,15 @@ const Map<String, String> stringsPt = {
   'stock.add': 'Adicionar stock',
   'stock.add_title': 'Adicionar stock',
   'stock.quantity': 'Quantidade adicionada',
+  'stock.cost_mode_total': 'Total',
+  'stock.cost_mode_unit': 'Por unidade',
   'stock.total_cost': 'Custo total',
   'stock.total_cost_helper':
       'Quanto lhe custou esta quantidade no total. O custo médio ponderado é atualizado automaticamente.',
+  'stock.cost_per_unit': 'Custo por unidade',
+  'stock.cost_per_unit_helper':
+      'Quanto custou cada unidade. O custo médio ponderado é atualizado automaticamente.',
+  'stock.computed_total': 'Total do lote: {amount}',
   'stock.note': 'Nota (opcional)',
   'stock.note_hint': 'p. ex. Ingredientes do mercado',
   'stock.added_snack': 'Stock adicionado.',

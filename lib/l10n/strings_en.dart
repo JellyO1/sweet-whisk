@@ -134,9 +134,15 @@ const Map<String, String> stringsEn = {
   'stock.add': 'Add stock',
   'stock.add_title': 'Add stock',
   'stock.quantity': 'Quantity added',
+  'stock.cost_mode_total': 'Total',
+  'stock.cost_mode_unit': 'Per unit',
   'stock.total_cost': 'Total cost',
   'stock.total_cost_helper':
       'What this batch cost in total. The weighted-average cost updates automatically.',
+  'stock.cost_per_unit': 'Cost per unit',
+  'stock.cost_per_unit_helper':
+      'What one unit cost. The weighted-average cost updates automatically.',
+  'stock.computed_total': 'Batch total: {amount}',
   'stock.note': 'Note (optional)',
   'stock.note_hint': 'e.g. Ingredients from the market',
   'stock.added_snack': 'Stock added.',
