@@ -1391,6 +1391,8 @@ void main() {
         final rows = await migrated.query('items');
         expect(rows.single['unit_label'], 'dozen');
         expect(rows.single['unit_label_plural'], 'dozen');
+        expect(await migrated.query('recipes'), isEmpty);
+        expect(await migrated.query('recipe_ingredients'), isEmpty);
       },
     );
   });

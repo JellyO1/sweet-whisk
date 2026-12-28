@@ -68,6 +68,12 @@ const Map<String, String> stringsPt = {
   'count.orders.other': '{count} encomendas',
   'count.deliveries.one': '{count} entrega',
   'count.deliveries.other': '{count} entregas',
+  'count.recipes.one': '{count} receita',
+  'count.recipes.other': '{count} receitas',
+  'count.cake_recipes.one': '{count} bolo redondo',
+  'count.cake_recipes.other': '{count} bolos redondos',
+  'count.ingredients.one': '{count} ingrediente',
+  'count.ingredients.other': '{count} ingredientes',
 
   // Inventory list
   'inventory.empty_title': 'Ainda não há artigos em stock',
@@ -344,7 +350,7 @@ const Map<String, String> stringsPt = {
   'settings.backup_section': 'Cópia de segurança e exportação',
   'settings.backup_title': 'Cópia de segurança',
   'settings.backup_body':
-      'Guarde num ficheiro todo o stock, encomendas e definições. Mantenha-o em local seguro — inclui dados de contacto de clientes e não está encriptado.',
+      'Guarde num ficheiro todo o stock, receitas, encomendas e definições. Mantenha-o em local seguro — inclui dados de contacto de clientes e não está encriptado.',
   'settings.create_backup': 'Criar cópia de segurança',
   'settings.restore_backup': 'Restaurar cópia',
   'settings.last_backup': 'Última cópia: {date}',
@@ -353,7 +359,7 @@ const Map<String, String> stringsPt = {
   'settings.backup_failed': 'Não foi possível criar a cópia de segurança.',
   'settings.restore_confirm_title': 'Restaurar esta cópia?',
   'settings.restore_confirm_body':
-      'Isto substitui todos os dados deste telemóvel pela cópia de {date}: {items}, {orders} e {deliveries}. Não pode ser anulado.',
+      'Isto substitui todos os dados deste telemóvel pela cópia de {date}: {items}, {recipes}, {orders} e {deliveries}. Não pode ser anulado.',
   'settings.restore_confirm_ok': 'Substituir dados',
   'settings.restore_success': 'Cópia restaurada.',
   'settings.restore_invalid':
@@ -574,4 +580,83 @@ const Map<String, String> stringsPt = {
       'Não foi possível agendar os lembretes de encomendas.',
   'summary.language_en': 'English',
   'summary.language_pt': 'Português',
+
+  // v1.3 additions: recipes
+  'inventory.stock_tab': 'Stock',
+  'inventory.recipes_tab': 'Receitas',
+  'recipes.empty_title': 'Ainda não há receitas',
+  'recipes.empty_body':
+      'Guarde as receitas que faz e ajuste as quantidades dos ingredientes para qualquer rendimento ou tamanho de bolo.',
+  'recipes.add_first': 'Adicionar a primeira receita',
+  'recipes.add_recipe': 'Nova receita',
+  'recipes.basis_units': 'Unidades',
+  'recipes.basis_cake': 'Bolo redondo',
+  'recipe.new_title': 'Nova receita',
+  'recipe.edit_title': 'Editar receita',
+  'recipe.name': 'Nome da receita',
+  'recipe.name_hint': 'p. ex. Bolo de limão',
+  'recipe.scales_by': 'Ajustar por',
+  'recipe.basis_units_desc': 'Número fixo de unidades',
+  'recipe.basis_cake_desc': 'Diâmetro da forma',
+  'recipe.basis_locked':
+      'O tipo de ajuste não pode ser alterado depois de guardar.',
+  'recipe.base_yield': 'Rendimento base',
+  'recipe.yield_unit': 'Unidade para um',
+  'recipe.yield_unit_hint': 'p. ex. cookie, cupcake, kg',
+  'recipe.yield_unit_helper':
+      'Usada para um rendimento de exatamente uma unidade.',
+  'recipe.base_cakes': 'Bolos',
+  'recipe.base_diameter': 'Diâmetro',
+  'recipe.cake_helper':
+      'As quantidades abaixo são para {cakes} com {diameter}. Mantém a mesma altura ao ajustar.',
+  'recipe.cake_unit.one': 'bolo',
+  'recipe.cake_unit.other': 'bolos',
+  'recipe.ingredients': 'Ingredientes',
+  'recipe.ingredient_name': 'Ingrediente',
+  'recipe.ingredient_qty': 'Qtd.',
+  'recipe.ingredient_unit': 'Unidade',
+  'recipe.add_ingredient': 'Adicionar ingrediente',
+  'recipe.remove_ingredient': 'Remover ingrediente',
+  'recipe.notes_hint': 'Método, temperaturas, lembretes…',
+  'recipe.save': 'Guardar receita',
+  'recipe.saved_snack': 'Receita guardada.',
+  'recipe.deleted_snack': 'Receita eliminada.',
+  'recipe.delete': 'Eliminar receita',
+  'recipe.delete_confirm_title': 'Eliminar esta receita?',
+  'recipe.delete_confirm_body':
+      'Isto remove permanentemente a receita e a lista de ingredientes.',
+  'recipe.delete_ok': 'Eliminar',
+  'recipe.edit': 'Editar receita',
+  'recipe.round_cake_base': 'Bolo redondo · receita base',
+  'recipe.units_base': 'Unidades · receita base',
+  'recipe.base_batch': 'Lote base',
+  'recipe.cake_base_helper': 'Forma redonda, mesma altura ao ajustar.',
+  'recipe.units_base_helper': 'Ajusta diretamente a partir do rendimento base.',
+  'recipe.makes': 'Rende {yield}',
+  'recipe.scale_title': 'Ajustar esta receita',
+  'recipe.target_yield': 'Rendimento pretendido',
+  'recipe.target_cakes': 'Bolos',
+  'recipe.target_diameter': 'Diâmetro',
+  'recipe.scales_to': 'Fator',
+  'recipe.base_quantity': 'Base {qty}',
+  'recipe.calculated_note':
+      'Os valores são calculados a partir do lote base. A receita guardada mantém-se em {base}.',
+  'validation.name_required': 'Introduza um nome',
+  'validation.unit_required': 'Introduza a unidade',
+  'validation.invalid_diameter':
+      'Introduza um diâmetro em cm com, no máximo, uma casa decimal',
+  'validation.cake_count_positive':
+      'Use um número inteiro de bolos superior a zero',
+  'validation.ingredients_required': 'Adicione pelo menos um ingrediente',
+  'error.recipe_not_found': 'Receita não encontrada.',
+  'error.recipe_name_required': 'Indique um nome para a receita.',
+  'error.recipe_unit_required': 'Indique a unidade do rendimento.',
+  'error.recipe_yield_invalid':
+      'Introduza um rendimento válido superior a zero.',
+  'error.recipe_cake_count_invalid':
+      'Introduza um número inteiro de bolos superior a zero.',
+  'error.recipe_diameter_invalid': 'Introduza um diâmetro de bolo válido.',
+  'error.recipe_ingredients_required': 'Adicione pelo menos um ingrediente.',
+  'error.recipe_ingredient_invalid':
+      'Cada ingrediente precisa de nome, quantidade positiva e unidade.',
 };

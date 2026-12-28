@@ -1,5 +1,6 @@
 import '../core/dates.dart';
 import '../core/money.dart';
+import '../core/recipes.dart';
 
 enum ItemCategory {
   cookie,
@@ -252,6 +253,180 @@ class ItemAllocation {
   final int quantityMilli;
   final DateTime dueDate;
   final String? customerName;
+}
+
+// ---------------------------------------------------------------------------
+// Recipes
+// ---------------------------------------------------------------------------
+
+enum RecipeBasis {
+  units,
+  roundCake;
+
+  static RecipeBasis fromCode(String code) => RecipeBasis.values.firstWhere(
+    (basis) => basis.name == code,
+    orElse: () => RecipeBasis.units,
+  );
+}
+
+class RecipeIngredient {
+  const RecipeIngredient({
+    required this.id,
+    required this.recipeId,
+    required this.position,
+    required this.name,
+    required this.quantityMilli,
+    required this.unitLabel,
+  });
+
+  final int id;
+  final int recipeId;
+  final int position;
+  final String name;
+  final int quantityMilli;
+  final String unitLabel;
+}
+
+class RecipeIngredientDraft {
+  const RecipeIngredientDraft({
+    required this.name,
+    required this.quantityMilli,
+    required this.unitLabel,
+  });
+
+  final String name;
+  final int quantityMilli;
+  final String unitLabel;
+}
+
+class Recipe {
+  const Recipe({
+    required this.id,
+    required this.name,
+    required this.notes,
+    required this.basis,
+    required this.baseYieldMilli,
+    required this.yieldUnitLabel,
+    required this.yieldUnitPluralLabel,
+    required this.baseDiameterMm,
+    required this.ingredients,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final int id;
+  final String name;
+  final String? notes;
+  final RecipeBasis basis;
+
+  /// Base number of yield units for [RecipeBasis.units], or the number of
+  /// cakes (stored as whole cake counts in milli-units) for
+  /// [RecipeBasis.roundCake].
+  final int baseYieldMilli;
+  final String yieldUnitLabel;
+  final String yieldUnitPluralLabel;
+
+  /// Base cake diameter in millimetres; null for unit-based recipes.
+  final int? baseDiameterMm;
+  final List<RecipeIngredient> ingredients;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  bool get isRoundCake => basis == RecipeBasis.roundCake;
+  int get cakeCount => baseYieldMilli ~/ kMilli;
+
+  /// Scales every ingredient for a different yield or cake size. For round
+  /// cakes, [targetYieldMilli] is the desired number of cakes and
+  /// [targetDiameterMm] is required; scaling follows pan area at equal height.
+  RecipeScaleResult scale({
+    required int targetYieldMilli,
+    int? targetDiameterMm,
+  }) {
+    if (targetYieldMilli <= 0) {
+      throw ArgumentError.value(targetYieldMilli, 'targetYieldMilli');
+    }
+    final RecipeScaleFactor factor;
+    switch (basis) {
+      case RecipeBasis.units:
+        factor = unitsScaleFactor(
+          baseYieldMilli: baseYieldMilli,
+          targetYieldMilli: targetYieldMilli,
+        );
+      case RecipeBasis.roundCake:
+        final baseDia = baseDiameterMm;
+        final targetDia = targetDiameterMm;
+        if (baseDia == null || baseDia <= 0) {
+          throw StateError('Round cake recipe has no base diameter.');
+        }
+        if (targetDia == null || targetDia <= 0) {
+          throw ArgumentError.value(targetDiameterMm, 'targetDiameterMm');
+        }
+        factor = roundCakeScaleFactor(
+          baseCountMilli: baseYieldMilli,
+          baseDiameterMm: baseDia,
+          targetCountMilli: targetYieldMilli,
+          targetDiameterMm: targetDia,
+        );
+    }
+    return RecipeScaleResult(
+      targetYieldMilli: targetYieldMilli,
+      targetDiameterMm: isRoundCake ? targetDiameterMm : null,
+      factor: factor.asDouble,
+      lines: [
+        for (final ingredient in ingredients)
+          ScaledRecipeIngredient(
+            ingredient: ingredient,
+            quantityMilli: factor.scaleQuantityMilli(ingredient.quantityMilli),
+          ),
+      ],
+    );
+  }
+}
+
+class ScaledRecipeIngredient {
+  const ScaledRecipeIngredient({
+    required this.ingredient,
+    required this.quantityMilli,
+  });
+
+  final RecipeIngredient ingredient;
+  final int quantityMilli;
+}
+
+class RecipeScaleResult {
+  const RecipeScaleResult({
+    required this.targetYieldMilli,
+    required this.targetDiameterMm,
+    required this.factor,
+    required this.lines,
+  });
+
+  final int targetYieldMilli;
+  final int? targetDiameterMm;
+  final double factor;
+  final List<ScaledRecipeIngredient> lines;
+}
+
+class RecipeDraft {
+  const RecipeDraft({
+    required this.name,
+    this.notes,
+    required this.basis,
+    required this.baseYieldMilli,
+    this.yieldUnitLabel = '',
+    this.yieldUnitPluralLabel = '',
+    this.baseDiameterMm,
+    required this.ingredients,
+  });
+
+  final String name;
+  final String? notes;
+  final RecipeBasis basis;
+  final int baseYieldMilli;
+  final String yieldUnitLabel;
+  final String yieldUnitPluralLabel;
+  final int? baseDiameterMm;
+  final List<RecipeIngredientDraft> ingredients;
 }
 
 // ---------------------------------------------------------------------------
@@ -603,12 +778,14 @@ class BackupPreview {
   const BackupPreview({
     required this.exportedAt,
     required this.itemCount,
+    required this.recipeCount,
     required this.orderCount,
     required this.fulfillmentCount,
   });
 
   final DateTime exportedAt;
   final int itemCount;
+  final int recipeCount;
   final int orderCount;
   final int fulfillmentCount;
 }

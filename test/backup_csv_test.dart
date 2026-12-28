@@ -154,6 +154,50 @@ Future<void> _seed(_Env env) async {
   await repo.setLineAllocation(detail.lines.single.id, 500);
   await repo.cancelOrder(order3);
 
+  final cakeRecipeId = await repo.createRecipe(
+    const RecipeDraft(
+      name: 'Vanilla sponge',
+      notes: 'Line the tin.',
+      basis: RecipeBasis.roundCake,
+      baseYieldMilli: 1000,
+      baseDiameterMm: 200,
+      ingredients: [
+        RecipeIngredientDraft(
+          name: 'Flour',
+          quantityMilli: 300000,
+          unitLabel: 'g',
+        ),
+        RecipeIngredientDraft(
+          name: 'Eggs',
+          quantityMilli: 5000,
+          unitLabel: 'eggs',
+        ),
+      ],
+    ),
+  );
+  expect(cakeRecipeId, 1);
+  await repo.createRecipe(
+    const RecipeDraft(
+      name: 'Sugar cookies',
+      basis: RecipeBasis.units,
+      baseYieldMilli: 36000,
+      yieldUnitLabel: 'cookie',
+      yieldUnitPluralLabel: 'cookies',
+      ingredients: [
+        RecipeIngredientDraft(
+          name: 'Flour',
+          quantityMilli: 300000,
+          unitLabel: 'g',
+        ),
+        RecipeIngredientDraft(
+          name: 'Sugar',
+          quantityMilli: 150000,
+          unitLabel: 'g',
+        ),
+      ],
+    ),
+  );
+
   await repo.setSetting('language', 'pt_PT');
   await repo.setSetting('last_backup_at', '2026-12-20T09:00:00.000Z');
   // Keep item ids explicit in case the seed changes order.
@@ -171,11 +215,13 @@ void main() {
       final raw = await env.repo.exportBackupJson();
       final root = _decode(raw);
       expect(root['format'], 'sweet-whisk-backup');
-      expect(root['schemaVersion'], 2);
+      expect(root['schemaVersion'], 3);
       expect(DateTime.tryParse(root['exportedAt'] as String), isNotNull);
       final data = root['data'] as Map<String, dynamic>;
       expect(data.keys.toSet(), AppDatabase.tableColumns.keys.toSet());
       expect((data['items'] as List).length, 3);
+      expect((data['recipes'] as List).length, 2);
+      expect((data['recipe_ingredients'] as List).length, 4);
       expect((data['orders'] as List).length, 3);
       expect((data['order_lines'] as List).length, 4);
       expect((data['fulfillments'] as List).length, 3);
@@ -188,6 +234,7 @@ void main() {
 
       final preview = env.repo.previewBackup(raw);
       expect(preview.itemCount, 3);
+      expect(preview.recipeCount, 2);
       expect(preview.orderCount, 3);
       expect(preview.fulfillmentCount, 3);
       expect(preview.exportedAt.toUtc(), DateTime.utc(2026, 12, 21, 10, 30));
@@ -229,15 +276,39 @@ void main() {
         final rawV1 = jsonEncode(root);
         final bundle = BackupCodec.decodeAndValidate(rawV1);
         expect(bundle.preview.itemCount, 1);
+        expect(bundle.preview.recipeCount, 0);
         expect(bundle.tables['items']!.single['unit_label_plural'], 'cookie');
+        expect(bundle.tables['recipes'], isEmpty);
+        expect(bundle.tables['recipe_ingredients'], isEmpty);
 
         final target = await _newEnv();
         await target.repo.restoreBackup(rawV1);
         final restored = await target.repo.listItems();
         expect(restored.single.unitLabel, 'cookie');
         expect(restored.single.unitPluralLabel, 'cookie');
+        expect(await target.repo.listRecipes(), isEmpty);
       },
     );
+
+    test('accepts version 2 backups without recipe tables', () async {
+      final source = await _newEnv();
+      await _seed(source);
+      final root = _decode(await source.repo.exportBackupJson());
+      root['schemaVersion'] = 2;
+      final data = root['data'] as Map<String, dynamic>;
+      data.remove('recipes');
+      data.remove('recipe_ingredients');
+      final rawV2 = jsonEncode(root);
+      final bundle = BackupCodec.decodeAndValidate(rawV2);
+      expect(bundle.preview.recipeCount, 0);
+      expect(bundle.tables['recipes'], isEmpty);
+      expect(bundle.tables['recipe_ingredients'], isEmpty);
+
+      final target = await _newEnv();
+      await target.repo.restoreBackup(rawV2);
+      expect(await target.repo.listRecipes(), isEmpty);
+      expect((await target.repo.listItems(includeArchived: true)).length, 3);
+    });
 
     test('reminder settings round-trip and are validated', () async {
       final env = await _newEnv();
@@ -336,8 +407,34 @@ void main() {
       expect(item.stockQtyMilli, 7000);
       expect(item.stockValueCents, 700);
       expect(item.allocatedMilli, 1000);
+      final cake = await target.repo.getRecipe(1);
+      expect(cake.name, 'Vanilla sponge');
+      expect(cake.basis, RecipeBasis.roundCake);
+      expect(cake.baseDiameterMm, 200);
+      expect(cake.ingredients.map((i) => i.name), ['Flour', 'Eggs']);
+      expect(cake.notes, 'Line the tin.');
+      final cookies = await target.repo.getRecipe(2);
+      expect(cookies.basis, RecipeBasis.units);
+      expect(cookies.yieldUnitPluralLabel, 'cookies');
+      expect(cookies.ingredients, hasLength(2));
 
       // New rows after restore continue from the backup's ids.
+      final newRecipeId = await target.repo.createRecipe(
+        const RecipeDraft(
+          name: 'Lemon drizzle',
+          basis: RecipeBasis.units,
+          baseYieldMilli: 1000,
+          yieldUnitLabel: 'cake',
+          ingredients: [
+            RecipeIngredientDraft(
+              name: 'Flour',
+              quantityMilli: 100000,
+              unitLabel: 'g',
+            ),
+          ],
+        ),
+      );
+      expect(newRecipeId, 3);
       final newItemId = await target.repo.createItem(
         const StockItemDraft(
           name: 'Shortbread',
@@ -369,10 +466,30 @@ void main() {
         expect((await env.repo.listItems(includeArchived: true)).length, 4);
         expect(await env.repo.getItem(extraId), isNotNull);
 
+        await env.repo.createRecipe(
+          const RecipeDraft(
+            name: 'Extra recipe',
+            basis: RecipeBasis.units,
+            baseYieldMilli: 1000,
+            yieldUnitLabel: 'portion',
+            ingredients: [
+              RecipeIngredientDraft(
+                name: 'Flour',
+                quantityMilli: 100000,
+                unitLabel: 'g',
+              ),
+            ],
+          ),
+        );
+        expect(await env.repo.listRecipes(), hasLength(3));
+
         await env.repo.restoreBackup(backup);
         final items = await env.repo.listItems(includeArchived: true);
         expect(items.length, 3);
         expect(items.any((i) => i.name == 'Extra item'), isFalse);
+        final recipes = await env.repo.listRecipes();
+        expect(recipes.map((r) => r.name), ['Sugar cookies', 'Vanilla sponge']);
+        expect(recipes.any((r) => r.name == 'Extra recipe'), isFalse);
         expect(await env.repo.getSetting('language'), 'pt_PT');
       },
     );
@@ -541,10 +658,55 @@ void main() {
       expect(() => BackupCodec.decodeAndValidate(jsonEncode(root)), invalid());
 
       root = clone();
-      root['schemaVersion'] = 3;
+      root['schemaVersion'] = 4;
       expect(() => BackupCodec.decodeAndValidate(jsonEncode(root)), invalid());
 
-      // Plural labels are required on version 2 items and valid on version 1
+      // Recipe invariants.
+      root = clone();
+      rows(
+        root,
+        'recipes',
+      ).firstWhere((r) => r['basis'] == 'roundCake')['base_diameter_mm'] = null;
+      expect(() => BackupCodec.decodeAndValidate(jsonEncode(root)), invalid());
+
+      root = clone();
+      rows(
+        root,
+        'recipes',
+      ).firstWhere((r) => r['basis'] == 'units')['base_diameter_mm'] = 200;
+      expect(() => BackupCodec.decodeAndValidate(jsonEncode(root)), invalid());
+
+      root = clone();
+      rows(root, 'recipes').first['basis'] = 'mystery';
+      expect(() => BackupCodec.decodeAndValidate(jsonEncode(root)), invalid());
+
+      root = clone();
+      rows(
+        root,
+        'recipes',
+      ).firstWhere((r) => r['basis'] == 'roundCake')['base_yield_milli'] = 1500;
+      expect(() => BackupCodec.decodeAndValidate(jsonEncode(root)), invalid());
+
+      root = clone();
+      rows(root, 'recipe_ingredients').first['recipe_id'] = 99;
+      expect(() => BackupCodec.decodeAndValidate(jsonEncode(root)), invalid());
+
+      root = clone();
+      rows(root, 'recipe_ingredients').removeWhere((r) => r['recipe_id'] == 1);
+      expect(() => BackupCodec.decodeAndValidate(jsonEncode(root)), invalid());
+
+      root = clone();
+      rows(root, 'recipe_ingredients').first['quantity_milli'] = 0;
+      expect(() => BackupCodec.decodeAndValidate(jsonEncode(root)), invalid());
+
+      root = clone();
+      rows(root, 'recipe_ingredients')[1]['position'] = rows(
+        root,
+        'recipe_ingredients',
+      )[0]['position'];
+      expect(() => BackupCodec.decodeAndValidate(jsonEncode(root)), invalid());
+
+      // Plural labels are required on version 2+ items and valid on version 1
       // only by being absent (filled from the singular).
       root = clone();
       rows(root, 'items').first.remove('unit_label_plural');

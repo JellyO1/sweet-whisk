@@ -2,12 +2,13 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 /// Owns the SQLite file and schema. Version 1 was the initial schema;
-/// version 2 adds plural unit labels on items. Future versions add sequential
-/// migration steps in [_migrate].
+/// version 2 adds plural unit labels on items; version 3 adds recipes and
+/// their ingredient lines. Future versions add sequential migration steps in
+/// [_migrate].
 class AppDatabase {
   AppDatabase._();
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const String fileName = 'sweet_whisk.db';
 
   /// Column order is shared by backup export/import and must stay stable.
@@ -25,6 +26,26 @@ class AppDatabase {
       'archived_at',
       'created_at',
       'updated_at',
+    ],
+    'recipes': [
+      'id',
+      'name',
+      'notes',
+      'basis',
+      'base_yield_milli',
+      'yield_unit_label',
+      'yield_unit_plural',
+      'base_diameter_mm',
+      'created_at',
+      'updated_at',
+    ],
+    'recipe_ingredients': [
+      'id',
+      'recipe_id',
+      'position',
+      'name',
+      'quantity_milli',
+      'unit_label',
     ],
     'stock_additions': [
       'id',
@@ -83,6 +104,8 @@ class AppDatabase {
 
   static const List<String> tablesInRestoreOrder = [
     'items',
+    'recipes',
+    'recipe_ingredients',
     'orders',
     'order_lines',
     'stock_additions',
@@ -97,6 +120,8 @@ class AppDatabase {
     'stock_adjustments',
     'stock_additions',
     'orders',
+    'recipe_ingredients',
+    'recipes',
     'items',
     'settings',
   ];
@@ -142,6 +167,45 @@ class AppDatabase {
         "WHERE unit_label_plural = ''",
       );
     }
+    if (oldVersion < 3) {
+      await _createRecipeTables(db);
+    }
+  }
+
+  static Future<void> _createRecipeTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE recipes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        notes TEXT,
+        basis TEXT NOT NULL CHECK (basis IN ('units', 'roundCake')),
+        base_yield_milli INTEGER NOT NULL CHECK (base_yield_milli > 0),
+        yield_unit_label TEXT NOT NULL DEFAULT '',
+        yield_unit_plural TEXT NOT NULL DEFAULT '',
+        base_diameter_mm INTEGER CHECK (base_diameter_mm IS NULL OR base_diameter_mm > 0),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK (
+          (basis = 'units' AND base_diameter_mm IS NULL)
+          OR
+          (basis = 'roundCake' AND base_diameter_mm IS NOT NULL AND base_yield_milli % 1000 = 0)
+        )
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE recipe_ingredients (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL DEFAULT 0,
+        name TEXT NOT NULL,
+        quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),
+        unit_label TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_recipe_ingredients_recipe '
+      'ON recipe_ingredients(recipe_id)',
+    );
   }
 
   static Future<void> _createSchema(Database db) async {
@@ -253,5 +317,6 @@ class AppDatabase {
     await db.execute(
       'CREATE INDEX idx_stock_adjustments_item ON stock_adjustments(item_id)',
     );
+    await _createRecipeTables(db);
   }
 }

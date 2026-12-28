@@ -2,7 +2,7 @@
 
 **Sweet Whisk by Laura** is a local-first mobile app for a small cookie and cake shop. It keeps track of the cookies, cakes and batters you make, what is reserved for which order, what has been delivered, what is still outstanding, and the profit each order and each month actually makes.
 
-It runs on **Android and iPhone**, keeps all shop data offline on the phone, supports **English** and **Portuguese (Portugal)**, and can update itself on Android from **GitHub Releases**.
+It also stores your **recipes** and scales every ingredient for a different yield or round cake size. It runs on **Android and iPhone**, keeps all shop data offline on the phone, supports **English** and **Portuguese (Portugal)**, and can update itself on Android from **GitHub Releases**.
 
 <p>
   <img src="docs/screenshots/orders-en.png" width="190" alt="Orders list">
@@ -20,6 +20,7 @@ A dedicated set showing **cookies sold individually** (unit = cookie/cookies, Po
 ## What it does
 
 - **Inventory** — create each cookie, cake or batter you make as a stock item with its own unit (dozen, cake, litre, box…) and an optional plural unit (dozens, cakes, litres, boxes…) used automatically for quantities other than one. The app shows **on hand**, **reserved** and **available** quantities, stock value and weighted-average cost. You can allow decimal quantities for things sold by weight or volume.
+- **Recipes** — save recipes under **Inventory → Recipes** that make a set number of units (for example 36 cookies) or round cakes at a base diameter. Open a recipe to scale all ingredient amounts for another yield, number of cakes or tin diameter: unit recipes scale linearly, while round cakes scale by pan area at the same height. Yield fields use − / + steppers with direct typing, and show the scaling factor beside the computed amounts. Recipes can be edited or deleted and are included in backups. Ingredient lines are standalone name/quantity/unit entries; recipes do not deduct stock or calculate costs.
 - **Open order needs** — on-hand stock is ready or frozen dough that still needs cooking, while reserved stock is cooked and awaiting delivery. The Inventory overview splits each item's undelivered open-order quantity into what is **missing from inventory** (not on hand yet), what is **to cook** from available dough, and what is already **reserved** (cooked but not yet delivered) — for example 2 dozen missing, 3 dozen to cook and 4 dozen reserved. It updates as stock is added, reservations change and deliveries are recorded, and confirms when nothing remains to cook, add or deliver. The card header stays in place while its rows animate closed and reopen.
 - **Stock in and corrections** — add stock with a quantity, cost and date, entering the cost either as a batch total or per unit (with a live computed batch total before saving). A count correction fixes counting mistakes without affecting profit. Unused items can be archived and restored; items used by past orders stay in history.
 - **Orders** — create an order with a due date, optional customer name, optional phone contact and optional Instagram handle. Each line tracks **ordered**, **reserved**, **delivered** and **remaining** quantities. A **Previous customer** picker on new orders fills only the customer and contact fields.
@@ -34,7 +35,7 @@ A dedicated set showing **cookies sold individually** (unit = cookie/cookies, Po
 - **Monthly reports** — sales, cost of goods, gross profit, margin and a per-item breakdown. Figures are counted on the day items are **delivered**, not when the order is due. Open orders only count once items are delivered.
 - **Languages** — complete English and Portuguese (Portugal) interfaces, switchable individually or following the device language. Dates, numbers and currency follow the locale; prefilled numeric inputs use the locale's decimal separator (`12,50` and `1,5` in Portuguese, `12.50` and `1.5` in English) and both separators are accepted when typing.
 - **Contacts and Instagram** — link an order to a phone contact using the system contact picker (saving a local snapshot of name and number) and/or store an Instagram handle that opens the profile externally. No Instagram login, API lookup or scraping is involved.
-- **Backup and restore** — create a single versioned JSON backup (format v2) and restore it through the system share sheet and file picker. Restoring validates the file and replaces all data only after confirmation. Existing v1 backups remain accepted and gain plural unit labels from their singular labels.
+- **Backup and restore** — create a single versioned JSON backup (format v3) and restore it through the system share sheet and file picker. Restoring validates the file and replaces all data only after confirmation. Existing v1 and v2 backups remain accepted; v1 items gain plural unit labels from their singular labels, and older backups start with an empty recipe book.
 - **CSV exports** — orders (one row per order line), inventory and monthly figures, ready for Excel, Numbers or Google Sheets.
 - **Android app updates** — Settings → App updates checks the public GitHub releases, shows release notes, downloads the APK with progress and verifies its SHA-256 checksum before opening Android’s installer. An optional daily automatic check shows a dot on the Settings tab when an update is waiting.
 
@@ -46,7 +47,7 @@ All shop data lives in a local SQLite database on the phone. There is no account
 
 ### Weighted-average stock cost
 
-Stock items are the things you create directly — there is no recipe or ingredient layer. Each item has one stock pool: quantity on hand and total value on hand.
+Stock items and recipes are separate layers: inventory items are the things you stock and sell, while recipes are standalone notes and calculators. Each stock item has one stock pool: quantity on hand and total value on hand.
 
 - Adding stock blends its total cost into the pool. Example: 12 cookies costing €12, followed by 12 costing €24, leaves 24 cookies worth €36 — an average of **€1.50 each**.
 - Delivering stock consumes value in proportion to the quantity taken. Selling 12 of those cookies records **€18** cost; the other 12 remain worth €18.
@@ -75,13 +76,20 @@ Open ──► (record deliveries, can be partial) ──► Close            (a
 - Corrections cannot reduce stock below what is reserved for open orders.
 - Corrections are recorded in stock history but are **not** part of order cost or monthly profit.
 
+### Recipe scaling
+
+- A **units** recipe stores a base yield and its ingredient lines. For a target yield, every ingredient is multiplied by `target yield ÷ base yield`.
+- A **round cake** recipe stores a number of cakes and a base diameter (entered in centimetres with up to one decimal, stored in millimetres). For a target number of cakes and diameter, every ingredient is multiplied by `(target cakes ÷ base cakes) × (target diameter ÷ base diameter)²`. Scaling assumes round tins and the same height.
+- Ingredient amounts are calculated from the exact ratio and rounded half-up once to three decimal places when displayed. The saved recipe never changes when the calculator changes.
+- Each ingredient line keeps its own free-text unit; there is no ingredient-to-ingredient unit conversion. Recipes are not linked to inventory stock items, so they do not deduct stock, affect order or monthly costs, or calculate recipe cost.
+
 ### Monthly profit
 
 - **Sales delivered** = sum of delivered value on fulfilment records dated in the month.
 - **Cost of goods** = sum of stock cost recorded on those fulfilment records. If a batch was recorded with zero cost, its deliveries carry zero cost.
 - **Gross profit** = sales − cost. **Margin** = profit ÷ sales.
 - An order with deliveries in more than one month is split naturally across those months.
-- Deliberately outside the app: recipes/bill of materials, ingredient tracking, waste logging, rent/labour/overheads, VAT, discounts, delivery fees, payment/deposit tracking, push/cloud notifications and cloud sync. Order reminders are local on-device notifications, not push messages. Prices are entered per order line and treated as flat sales amounts.
+- Deliberately outside the app: ingredient stock tracking, automatic stock deduction from recipes, recipe costing, waste logging, rent/labour/overheads, VAT, discounts, delivery fees, payment/deposit tracking, push/cloud notifications and cloud sync. Order reminders are local on-device notifications, not push messages. Prices are entered per order line and treated as flat sales amounts.
 
 ---
 
@@ -122,13 +130,13 @@ The visual identity comes from the supplied **Sweet Whisk by Laura** logo:
 ```
 lib/
   main.dart, app.dart          app bootstrap, MaterialApp, locale and theme
-  core/                        palette, theme, date/money/quantity/unit helpers, exceptions
+  core/                        palette, theme, date/money/quantity/unit helpers, recipe scaling, exceptions
   summary/                     customer-facing order summary content and branded PDF builder
   reminders/                   order reminder interface and local notification implementation
   data/
-    app_database.dart          schema and migrations (version 2)
+    app_database.dart          schema and migrations (version 3)
     models.dart                immutable domain models and derivations
-    shop_repository.dart       transactional stock, order, report and backup operations
+    shop_repository.dart       transactional stock, recipe, order, report and backup operations
     backup_codec.dart          backup parsing, validation and integrity checks
     csv_exporter.dart          localized CSV builders
   services/device_services.dart  thin boundary around contacts, files, text/binary sharing, links and the APK installer channel
@@ -140,6 +148,7 @@ lib/
   ui/
     home_shell.dart            5-tab shell (Orders, Calendar, Inventory, Reports, Settings), self-update badge and launch check
     orders/                    list, detail, form (new/edit/repeat), reserves/deliveries and summary preview
+    recipes/                   inventory recipes list, form, detail and live scaling calculator
     inventory/, calendar/, reports/, settings/, widgets/
     settings/updates_section.dart  Android-only updates card
 assets/
@@ -186,12 +195,13 @@ fvm flutter test
 - monthly and per-item reports across month boundaries;
 - order reminder rules (open orders with remaining items only, day-before/due-day times, localization, permission denial/rollback, reschedules on mutations/language/restore/resume/restart and tap payloads);
 - order summary content, branded PDF generation in both languages and portrait PNG capture, plus repeat-order/previous-customer flows;
-- backup round-trip, v1 backup compatibility, reminder setting validation, tampered/inconsistent backup rejection and replace-only restore;
+- recipe scaling and rounding (unit yields and round-cake pan area), recipe CRUD and validation, and backup round-trip with recipe validation;
+- backup round-trip, v1/v2 backup compatibility, reminder setting validation, tampered/inconsistent backup rejection and replace-only restore;
 - localized CSV output;
 - GitHub release parsing, version comparison, checksum verification, download errors and storage failures;
 - updater state: manual checks, daily automatic checks, download/install permission flow, retries and Portuguese/English labels;
 - English/Portuguese key and placeholder parity;
-- widget flows: onboarding, item creation, language switching, stock sheets, full order lifecycle with totals, undo, backup/restore preview and CSV export buttons, reminder settings and tap navigation, repeat orders, previous customer picker, summary preview/PDF/image sharing, locale prefills, plus a small-phone/larger-text layout pass.
+- widget flows: onboarding, item creation, language switching, stock sheets, full order lifecycle with totals, undo, backup/restore preview and CSV export buttons, reminder settings and tap navigation, repeat orders, previous customer picker, summary preview/PDF/image sharing, recipe creation/editing/deletion and live scaling with yield steppers, locale prefills, plus a small-phone/larger-text layout pass.
 
 Tests use in-memory SQLite (`sqflite_common_ffi`, no-isolate mode), fake device services for contacts, text/binary sharing, file picking and external links, and a fake order-reminder service.
 
@@ -289,10 +299,12 @@ Backup files are readable JSON:
 ```json
 {
   "format": "sweet-whisk-backup",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "exportedAt": "2026-12-21T10:30:00.000Z",
   "data": {
     "items": [],
+    "recipes": [],
+    "recipe_ingredients": [],
     "stock_additions": [],
     "stock_adjustments": [],
     "orders": [],
@@ -303,7 +315,7 @@ Backup files are readable JSON:
 }
 ```
 
-Files are named `sweet-whisk-backup-YYYY-MM-DD.json`. Format v2 adds `unit_label_plural` to items and includes order reminder settings (`order_reminders_enabled`, `order_reminders_day_before_minutes`, `order_reminders_due_day_minutes`). Version 1 backups are still accepted: their items are given a plural label equal to the singular one. Restore checks the envelope, columns, types, foreign keys, reminder setting ranges and business invariants (for example that stock quantity equals additions plus corrections minus deliveries, that values reconcile, and that fulfilled quantities match delivery records) **before** changing anything. Restore replaces all tables transactionally, cancels stale scheduled reminders and reschedules them for the restored data, and updates the in-app language if the backup contains a language preference.
+Files are named `sweet-whisk-backup-YYYY-MM-DD.json`. Format v3 adds `recipes` and `recipe_ingredients`. Format v2 added `unit_label_plural` to items and order reminder settings (`order_reminders_enabled`, `order_reminders_day_before_minutes`, `order_reminders_due_day_minutes`). Version 1 and 2 backups are still accepted: v1 items are given a plural label equal to the singular one, and older backups start with no recipes. Restore checks the envelope, columns, types, foreign keys, recipe scaling rules, reminder setting ranges and business invariants (for example that stock quantity equals additions plus corrections minus deliveries, that values reconcile, that fulfilled quantities match delivery records, and that every recipe has at least one valid ingredient line) **before** changing anything. Restore replaces all tables transactionally, cancels stale scheduled reminders and reschedules them for the restored data, and updates the in-app language if the backup contains a language preference.
 
 Backups are **not encrypted** and include customer contact snapshots/Instagram handles; keep them somewhere safe. CSV files are for spreadsheets only and cannot be restored.
 
@@ -327,4 +339,5 @@ All CSVs use UTF-8 with BOM (for Excel), CRLF line endings, RFC 4180 quoting, IS
 - The application ID remains `com.sweetwhisk.sweet_whisk`; changing it would break the Android update path.
 - Real-device testing is still recommended for the contact picker permission flow, notification permission/delivery and share sheet/file picker on both platforms.
 - Order reminders are local to each phone and intentionally inexact (battery-friendly), so delivery can drift slightly; they are not push notifications and do not sync between devices.
-- Not in the app by design: recipes/ingredients, waste/overhead accounting, VAT, payments/deposits, discounts/fees, automatic scheduled backups, push/cloud notifications and photo attachments.
+- Recipes are a standalone book and calculator: ingredients are not linked to Inventory stock items, are not deducted when baking, and do not feed recipe cost or order profit. Cake scaling supports round tins at the same height; there is no unit conversion between ingredient lines.
+- Not in the app by design: waste/overhead accounting, VAT, payments/deposits, discounts/fees, automatic scheduled backups, push/cloud notifications and photo attachments.

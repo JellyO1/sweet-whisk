@@ -14,8 +14,13 @@ import '../widgets/app_card.dart';
 import '../widgets/brand_app_bar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/status_chip.dart';
+import '../recipes/recipe_detail_screen.dart';
+import '../recipes/recipe_form_screen.dart';
+import '../recipes/recipes_list.dart';
 import 'item_detail_screen.dart';
 import 'item_form_screen.dart';
+
+enum _InventorySection { stock, recipes }
 
 class _InventoryData {
   const _InventoryData({required this.items, required this.needs});
@@ -37,11 +42,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
   bool _needsClosed = false;
   int _revision = -1;
   Future<_InventoryData>? _future;
+  Future<List<Recipe>>? _recipesFuture;
+  _InventorySection _section = _InventorySection.stock;
 
   void _ensure(AppState state) {
     if (_revision != state.revision) {
       _revision = state.revision;
       _future = _load(state.repository);
+      _recipesFuture = state.repository.listRecipes();
     }
   }
 
@@ -59,6 +67,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
     });
   }
 
+  void _retryRecipes() {
+    final state = context.read<AppState>();
+    setState(() {
+      _revision = state.revision;
+      _recipesFuture = state.repository.listRecipes();
+    });
+  }
+
   Future<void> _createItem() {
     return Navigator.of(
       context,
@@ -71,32 +87,137 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
   }
 
+  Future<void> _createRecipe() {
+    return Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const RecipeFormScreen()));
+  }
+
+  Future<void> _openRecipe(int recipeId) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RecipeDetailScreen(recipeId: recipeId),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
     final state = context.watch<AppState>();
     _ensure(state);
+    if (_section == _InventorySection.recipes) {
+      return FutureBuilder<List<Recipe>>(
+        future: _recipesFuture,
+        builder: (context, snapshot) {
+          final recipes = snapshot.data;
+          return _buildScaffold(
+            context,
+            floatingActionButton: recipes != null && recipes.isNotEmpty
+                ? FloatingActionButton.extended(
+                    heroTag: null,
+                    onPressed: _createRecipe,
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(context.l10n.tr('recipes.add_recipe')),
+                  )
+                : null,
+            body: _buildRecipesBody(context, snapshot),
+          );
+        },
+      );
+    }
     return FutureBuilder<_InventoryData>(
       future: _future,
       builder: (context, snapshot) {
         final items = snapshot.data?.items;
-        return Scaffold(
-          appBar: brandAppBar(context, l10n.tr('nav.inventory')),
+        return _buildScaffold(
+          context,
           floatingActionButton: items != null && items.isNotEmpty
               ? FloatingActionButton.extended(
                   heroTag: null,
                   onPressed: _createItem,
                   icon: const Icon(Icons.add_rounded),
-                  label: Text(l10n.tr('inventory.add_item')),
+                  label: Text(context.l10n.tr('inventory.add_item')),
                 )
               : null,
-          body: _buildBody(context, snapshot),
+          body: _buildStockBody(context, snapshot),
         );
       },
     );
   }
 
-  Widget _buildBody(
+  Widget _buildScaffold(
+    BuildContext context, {
+    required Widget body,
+    Widget? floatingActionButton,
+  }) {
+    return Scaffold(
+      appBar: brandAppBar(context, context.l10n.tr('nav.inventory')),
+      floatingActionButton: floatingActionButton,
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: PageWidth(
+              child: _InventorySectionSwitch(
+                section: _section,
+                onChanged: (section) {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  if (_section == section) return;
+                  setState(() => _section = section);
+                },
+              ),
+            ),
+          ),
+          Expanded(child: body),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecipesBody(
+    BuildContext context,
+    AsyncSnapshot<List<Recipe>> snapshot,
+  ) {
+    final l10n = context.l10n;
+    if (snapshot.hasError) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                localizedError(l10n, snapshot.error!),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton(
+                onPressed: _retryRecipes,
+                child: Text(l10n.tr('common.retry')),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (!snapshot.hasData) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final recipes = snapshot.data!;
+    if (recipes.isEmpty) {
+      return SingleChildScrollView(
+        child: EmptyState(
+          title: l10n.tr('recipes.empty_title'),
+          message: l10n.tr('recipes.empty_body'),
+          actionLabel: l10n.tr('recipes.add_first'),
+          onAction: _createRecipe,
+        ),
+      );
+    }
+    return RecipesList(recipes: recipes, onOpenRecipe: _openRecipe);
+  }
+
+  Widget _buildStockBody(
     BuildContext context,
     AsyncSnapshot<_InventoryData> snapshot,
   ) {
@@ -250,6 +371,109 @@ class _InventoryScreenState extends State<InventoryScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _InventorySectionSwitch extends StatelessWidget {
+  const _InventorySectionSwitch({
+    required this.section,
+    required this.onChanged,
+  });
+
+  final _InventorySection section;
+  final ValueChanged<_InventorySection> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.creamDeep,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _InventorySectionButton(
+              label: l10n.tr('inventory.stock_tab'),
+              selected: section == _InventorySection.stock,
+              onTap: () => onChanged(_InventorySection.stock),
+            ),
+          ),
+          const SizedBox(width: 3),
+          Expanded(
+            child: _InventorySectionButton(
+              label: l10n.tr('inventory.recipes_tab'),
+              selected: section == _InventorySection.recipes,
+              onTap: () => onChanged(_InventorySection.recipes),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InventorySectionButton extends StatelessWidget {
+  const _InventorySectionButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final borderRadius = BorderRadius.circular(11);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.ivory : Colors.transparent,
+          borderRadius: borderRadius,
+          border: Border.all(
+            color: selected
+                ? AppColors.line.withValues(alpha: 0.8)
+                : Colors.transparent,
+          ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: AppColors.cocoa.withValues(alpha: 0.12),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: borderRadius,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleSmall!.copyWith(
+                  fontSize: 13,
+                  color: selected ? AppColors.cocoa : AppColors.muted,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

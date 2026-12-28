@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import '../core/app_exception.dart';
 import '../core/dates.dart';
 import '../core/money.dart';
+import '../core/recipes.dart';
 import 'app_database.dart';
 import 'backup_codec.dart';
 import 'models.dart';
@@ -444,6 +445,247 @@ class ShopRepository {
       allowsFraction: draft.allowsFraction,
       defaultPriceCents: price,
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // Recipes
+  // -------------------------------------------------------------------------
+
+  Future<List<Recipe>> listRecipes() async {
+    final recipeRows = await db.query('recipes');
+    final ingredientRows = await db.query(
+      'recipe_ingredients',
+      orderBy: 'recipe_id ASC, position ASC, id ASC',
+    );
+    final ingredientsByRecipe = <int, List<RecipeIngredient>>{};
+    for (final row in ingredientRows) {
+      final ingredient = _recipeIngredientFromRow(row);
+      ingredientsByRecipe
+          .putIfAbsent(ingredient.recipeId, () => [])
+          .add(ingredient);
+    }
+    final recipes = recipeRows
+        .map(
+          (row) => _recipeFromRow(
+            row,
+            ingredientsByRecipe[row['id'] as int] ?? const [],
+          ),
+        )
+        .toList();
+    recipes.sort((a, b) {
+      final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return byName != 0 ? byName : a.id.compareTo(b.id);
+    });
+    return recipes;
+  }
+
+  Future<Recipe> getRecipe(int id) async {
+    final recipe = await _loadRecipe(db, id);
+    if (recipe == null) throw const AppException('recipe_not_found');
+    return recipe;
+  }
+
+  Future<Recipe?> _loadRecipe(DatabaseExecutor ex, int id) async {
+    final rows = await ex.query('recipes', where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) return null;
+    final ingredientRows = await ex.query(
+      'recipe_ingredients',
+      where: 'recipe_id = ?',
+      whereArgs: [id],
+      orderBy: 'position ASC, id ASC',
+    );
+    return _recipeFromRow(
+      rows.first,
+      ingredientRows.map(_recipeIngredientFromRow).toList(),
+    );
+  }
+
+  Recipe _recipeFromRow(
+    Map<String, Object?> row,
+    List<RecipeIngredient> ingredients,
+  ) {
+    return Recipe(
+      id: row['id'] as int,
+      name: row['name'] as String,
+      notes: row['notes'] as String?,
+      basis: RecipeBasis.fromCode(row['basis'] as String),
+      baseYieldMilli: row['base_yield_milli'] as int,
+      yieldUnitLabel: row['yield_unit_label'] as String,
+      yieldUnitPluralLabel: row['yield_unit_plural'] as String,
+      baseDiameterMm: row['base_diameter_mm'] as int?,
+      ingredients: ingredients,
+      createdAt:
+          tryParseUtcTimestamp(row['created_at'] as String?) ?? DateTime.now(),
+      updatedAt:
+          tryParseUtcTimestamp(row['updated_at'] as String?) ?? DateTime.now(),
+    );
+  }
+
+  RecipeIngredient _recipeIngredientFromRow(Map<String, Object?> row) {
+    return RecipeIngredient(
+      id: row['id'] as int,
+      recipeId: row['recipe_id'] as int,
+      position: row['position'] as int,
+      name: row['name'] as String,
+      quantityMilli: row['quantity_milli'] as int,
+      unitLabel: row['unit_label'] as String,
+    );
+  }
+
+  Future<int> createRecipe(RecipeDraft draft) {
+    final clean = _cleanRecipeDraft(draft);
+    return db.transaction((txn) async {
+      final nowIso = utcNowIso(_clock());
+      final id = await txn.insert('recipes', {
+        'name': clean.name,
+        'notes': clean.notes,
+        'basis': clean.basis.name,
+        'base_yield_milli': clean.baseYieldMilli,
+        'yield_unit_label': clean.yieldUnitLabel,
+        'yield_unit_plural': clean.yieldUnitPluralLabel,
+        'base_diameter_mm': clean.baseDiameterMm,
+        'created_at': nowIso,
+        'updated_at': nowIso,
+      });
+      await _insertRecipeIngredients(txn, id, clean.ingredients);
+      return id;
+    });
+  }
+
+  Future<void> updateRecipe(int id, RecipeDraft draft) async {
+    final clean = _cleanRecipeDraft(draft);
+    await db.transaction((txn) async {
+      final existing = await txn.query(
+        'recipes',
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (existing.isEmpty) throw const AppException('recipe_not_found');
+      await txn.update(
+        'recipes',
+        {
+          'name': clean.name,
+          'notes': clean.notes,
+          'basis': clean.basis.name,
+          'base_yield_milli': clean.baseYieldMilli,
+          'yield_unit_label': clean.yieldUnitLabel,
+          'yield_unit_plural': clean.yieldUnitPluralLabel,
+          'base_diameter_mm': clean.baseDiameterMm,
+          'updated_at': utcNowIso(_clock()),
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await txn.delete(
+        'recipe_ingredients',
+        where: 'recipe_id = ?',
+        whereArgs: [id],
+      );
+      await _insertRecipeIngredients(txn, id, clean.ingredients);
+    });
+  }
+
+  Future<void> deleteRecipe(int id) async {
+    await db.transaction((txn) async {
+      final deleted = await txn.delete(
+        'recipes',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (deleted == 0) throw const AppException('recipe_not_found');
+    });
+  }
+
+  Future<void> _insertRecipeIngredients(
+    DatabaseExecutor ex,
+    int recipeId,
+    List<RecipeIngredientDraft> ingredients,
+  ) async {
+    for (var i = 0; i < ingredients.length; i++) {
+      final ingredient = ingredients[i];
+      await ex.insert('recipe_ingredients', {
+        'recipe_id': recipeId,
+        'position': i,
+        'name': ingredient.name,
+        'quantity_milli': ingredient.quantityMilli,
+        'unit_label': ingredient.unitLabel,
+      });
+    }
+  }
+
+  RecipeDraft _cleanRecipeDraft(RecipeDraft draft) {
+    final name = draft.name.trim();
+    if (name.isEmpty) throw const AppException('recipe_name_required');
+    if (name.length > 80) throw const AppException('text_too_long');
+    final notes = _cleanOptional(draft.notes, maxLength: 500);
+    if (draft.ingredients.isEmpty) {
+      throw const AppException('recipe_ingredients_required');
+    }
+    final ingredients = <RecipeIngredientDraft>[];
+    for (final ingredient in draft.ingredients) {
+      final ingredientName = ingredient.name.trim();
+      final ingredientUnit = ingredient.unitLabel.trim();
+      if (ingredientName.isEmpty ||
+          ingredientUnit.isEmpty ||
+          ingredient.quantityMilli <= 0) {
+        throw const AppException('recipe_ingredient_invalid');
+      }
+      if (ingredientName.length > 80 || ingredientUnit.length > 24) {
+        throw const AppException('text_too_long');
+      }
+      ingredients.add(
+        RecipeIngredientDraft(
+          name: ingredientName,
+          quantityMilli: ingredient.quantityMilli,
+          unitLabel: ingredientUnit,
+        ),
+      );
+    }
+
+    switch (draft.basis) {
+      case RecipeBasis.units:
+        if (draft.baseYieldMilli <= 0) {
+          throw const AppException('recipe_yield_invalid');
+        }
+        final unitLabel = draft.yieldUnitLabel.trim();
+        final plural = draft.yieldUnitPluralLabel.trim();
+        if (unitLabel.isEmpty) {
+          throw const AppException('recipe_unit_required');
+        }
+        if (unitLabel.length > 24 || plural.length > 24) {
+          throw const AppException('text_too_long');
+        }
+        if (draft.baseDiameterMm != null) {
+          throw const AppException('recipe_diameter_invalid');
+        }
+        return RecipeDraft(
+          name: name,
+          notes: notes,
+          basis: RecipeBasis.units,
+          baseYieldMilli: draft.baseYieldMilli,
+          yieldUnitLabel: unitLabel,
+          yieldUnitPluralLabel: plural.isEmpty ? unitLabel : plural,
+          baseDiameterMm: null,
+          ingredients: ingredients,
+        );
+      case RecipeBasis.roundCake:
+        if (draft.baseYieldMilli <= 0 || draft.baseYieldMilli % kMilli != 0) {
+          throw const AppException('recipe_cake_count_invalid');
+        }
+        final diameter = draft.baseDiameterMm;
+        if (diameter == null || diameter <= 0 || diameter > kMaxDiameterMm) {
+          throw const AppException('recipe_diameter_invalid');
+        }
+        return RecipeDraft(
+          name: name,
+          notes: notes,
+          basis: RecipeBasis.roundCake,
+          baseYieldMilli: draft.baseYieldMilli,
+          baseDiameterMm: diameter,
+          ingredients: ingredients,
+        );
+    }
   }
 
   // -------------------------------------------------------------------------

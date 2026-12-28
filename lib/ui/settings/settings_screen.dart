@@ -146,6 +146,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         message: l10n.tr('settings.restore_confirm_body', {
           'date': formatDateTime(preview.exportedAt.toLocal(), locale),
           'items': l10n.trn('count.items', preview.itemCount),
+          'recipes': l10n.trn('count.recipes', preview.recipeCount),
           'orders': l10n.trn('count.orders', preview.orderCount),
           'deliveries': l10n.trn('count.deliveries', preview.fulfillmentCount),
         }),

@@ -4,6 +4,7 @@ import '../core/app_exception.dart';
 import '../core/app_settings.dart';
 import '../core/dates.dart';
 import '../core/money.dart';
+import '../core/recipes.dart';
 import 'app_database.dart';
 import 'models.dart';
 
@@ -22,9 +23,12 @@ class BackupCodec {
 
   static const String formatName = 'sweet-whisk-backup';
 
-  /// Version 2 adds plural unit labels on items. Version 1 backups remain
-  /// accepted; missing plural labels fall back to the singular unit label.
-  static const int formatVersion = 2;
+  /// Version 2 adds plural unit labels on items; version 3 adds recipes and
+  /// their ingredient lines. Older backups remain accepted: v1 fills missing
+  /// plural labels from the singular label, and v1/v2 backups have no recipes.
+  static const int formatVersion = 3;
+
+  static const Set<String> _recipeTables = {'recipes', 'recipe_ingredients'};
 
   static BackupBundle decodeAndValidate(String raw) {
     try {
@@ -56,7 +60,12 @@ class BackupCodec {
 
     final tables = <String, List<Map<String, Object?>>>{};
     for (final entry in AppDatabase.tableColumns.entries) {
-      final list = data[entry.key];
+      final rawList = data[entry.key];
+      if (rawList == null && version < 3 && _recipeTables.contains(entry.key)) {
+        tables[entry.key] = [];
+        continue;
+      }
+      final list = rawList;
       if (list is! List) _bad();
       // Version 1 items had no plural label; fill it from the singular label.
       final legacyItems = version == 1 && entry.key == 'items';
@@ -87,6 +96,7 @@ class BackupCodec {
       preview: BackupPreview(
         exportedAt: exportedAt,
         itemCount: tables['items']!.length,
+        recipeCount: tables['recipes']!.length,
         orderCount: tables['orders']!.length,
         fulfillmentCount: tables['fulfillments']!.length,
       ),
@@ -131,6 +141,58 @@ class BackupCodec {
       assert(name.isNotEmpty && unit.isNotEmpty);
       assert(category.isNotEmpty);
       assert(defaultPrice == null || defaultPrice >= 0);
+    }
+
+    final recipeIds = <int>{};
+    for (final row in tables['recipes']!) {
+      final id = _id(row);
+      if (!recipeIds.add(id)) _bad();
+      _text(row, 'name', nonEmpty: true);
+      _optText(row, 'notes');
+      final basisName = row['basis'];
+      final basis = RecipeBasis.values
+          .where((candidate) => candidate.name == basisName)
+          .firstOrNull;
+      if (basis == null) _bad();
+      final baseYieldMilli = _int(row, 'base_yield_milli', min: 1);
+      final unitLabel = _text(row, 'yield_unit_label');
+      final unitPlural = _text(row, 'yield_unit_plural');
+      final diameter = _optInt(
+        row,
+        'base_diameter_mm',
+        min: 1,
+        max: kMaxDiameterMm,
+      );
+      switch (basis) {
+        case RecipeBasis.units:
+          if (unitLabel.trim().isEmpty ||
+              unitPlural.trim().isEmpty ||
+              diameter != null) {
+            _bad();
+          }
+        case RecipeBasis.roundCake:
+          if (diameter == null || baseYieldMilli % kMilli != 0) _bad();
+      }
+      _parseTimestamp(row['created_at']);
+      _parseTimestamp(row['updated_at']);
+    }
+
+    final ingredientIds = <int>{};
+    final positionsByRecipe = <int, Set<int>>{};
+    for (final row in tables['recipe_ingredients']!) {
+      final id = _id(row);
+      if (!ingredientIds.add(id)) _bad();
+      final recipeId = _int(row, 'recipe_id', min: 1);
+      if (!recipeIds.contains(recipeId)) _bad();
+      final position = _int(row, 'position', min: 0);
+      final positions = positionsByRecipe.putIfAbsent(recipeId, () => {});
+      if (!positions.add(position)) _bad();
+      _text(row, 'name', nonEmpty: true);
+      _int(row, 'quantity_milli', min: 1);
+      _text(row, 'unit_label', nonEmpty: true);
+    }
+    for (final recipeId in recipeIds) {
+      if ((positionsByRecipe[recipeId]?.length ?? 0) == 0) _bad();
     }
 
     final orders = <int, _OrderCheck>{};

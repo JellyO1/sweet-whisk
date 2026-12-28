@@ -900,7 +900,7 @@ void main() {
     expect(sharedBackup.mimeType, 'application/json');
     final exported = jsonDecode(sharedBackup.content) as Map<String, dynamic>;
     expect(exported['format'], 'sweet-whisk-backup');
-    expect(exported['schemaVersion'], 2);
+    expect(exported['schemaVersion'], 3);
     expect((exported['data'] as Map<String, dynamic>)['items'], hasLength(6));
     expect(find.text('Backup ready. Choose where to save it.'), findsOneWidget);
     expect(await h.repo.getSetting('last_backup_at'), isNotNull);
